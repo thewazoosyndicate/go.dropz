@@ -4,8 +4,12 @@
   import { getSyncQueue, getActiveSyncEntry } from '../lib/stores/sync.svelte.js';
   import { toggleTheme, getTheme, setSettingsOpen, openActivity } from '../lib/stores/ui.svelte.js';
   import { formatEta, formatTimeAgo } from '../lib/format.js';
+  import { getNewVersion } from '../lib/stores/update.svelte.js';
   import IconButton from './ui/IconButton.svelte';
 
+  const { ipcRenderer } = window.require('electron');
+
+  let newVersion = $derived(getNewVersion());
   let discoveredCount = $derived(getNearbyCount());
   let managedCount = $derived(Object.keys(getManagedDevices()).length);
   let inRangeCount = $derived(Object.values(getManagedDevices()).filter(d => d.isReachable).length);
@@ -89,6 +93,13 @@
       <span class="resting {resting.cls}">
         <i class="fas {resting.icon}" aria-hidden="true"></i> {resting.label}
       </span>
+    {/if}
+    {#if newVersion}
+      <button class="activity-pill quiet" onclick={() => ipcRenderer.send('open-release', newVersion)}
+              title="Open the download page of version {newVersion}">
+        <i class="fas fa-gift" aria-hidden="true"></i>
+        <span class="pill-detail">Version {newVersion} is out</span>
+      </button>
     {/if}
     <IconButton icon="fa-cog" title="Settings" onclick={() => setSettingsOpen(true)} />
     <IconButton icon={isDark ? 'fa-sun' : 'fa-moon'} title="Toggle theme" onclick={toggleTheme} />

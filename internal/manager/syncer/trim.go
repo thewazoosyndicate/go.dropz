@@ -102,6 +102,10 @@ func (c *Coordinator) TrimVideo(src string, startMs, endMs int64) (*model.TrimRe
 		_ = os.Remove(tmp)
 		return nil, fmt.Errorf("ffmpeg: %w: %s", err, strings.TrimSpace(string(outp)))
 	}
+	// The library sorts by this time: a cut belongs next to its source
+	if fi, err := os.Stat(src); err == nil {
+		_ = os.Chtimes(tmp, fi.ModTime(), fi.ModTime())
+	}
 	if err := os.Rename(tmp, out); err != nil {
 		_ = os.Remove(tmp)
 		return nil, err

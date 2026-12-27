@@ -1,11 +1,12 @@
 <script>
-  // Day-grouped grid shared by the library and the camera catalog.
+  // Grouped grid shared by the library and the camera catalog.
   import MediaCard from './MediaCard.svelte';
   import { groupItems } from '../lib/media.js';
 
   let {
     items = [],          // already filtered and sorted
     sortBy = 'date',
+    jumps = undefined,   // from numberJumps, for sortBy 'jump'
     newKeys = new Set(), // item keys to badge as new
     selectedKeys = new Set(),
     pendingKey = null,   // item whose preview is being fetched
@@ -18,7 +19,7 @@
   const PAGE = 200;
   let limit = $state(PAGE);
 
-  let groups = $derived(groupItems(items, sortBy));
+  let groups = $derived(groupItems(items, sortBy, jumps));
   let rendered = $derived.by(() => {
     const out = [];
     let left = limit;

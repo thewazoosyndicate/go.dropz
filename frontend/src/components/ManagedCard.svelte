@@ -148,7 +148,8 @@
       onclick: () => forgetDevice(device.id) },
   ]);
 
-  let onlyOnCamera = $derived(`${plural(device.onlyOnCameraCount, 'file')} only on the camera`);
+  let onlyOnCamera = $derived(`${plural(device.onlyOnCameraCount, 'file')} only on the camera`
+    + (device.onlyOnCameraBytes > 0 ? `, ${formatBytes(device.onlyOnCameraBytes)}` : ''));
 
   async function getOlder() {
     try {
@@ -299,10 +300,9 @@
       <Button icon="fa-photo-film" title="Browse media" onclick={() => openLibrary(device.id)} disabled={!device.id} />
       <Button icon="fa-sliders-h" title="Camera settings" onclick={handleSettings} />
     {:else if state === 'older'}
-      <Button variant="primary" icon="fa-download" grow onclick={getOlder}>Get {plural(device.onlyOnCameraCount, 'file')}{device.onlyOnCameraBytes > 0 ? ` (${formatBytes(device.onlyOnCameraBytes)})` : ''}</Button>
+      <Button variant="primary" icon="fa-download" grow onclick={getOlder}>Get {plural(device.onlyOnCameraCount, 'file')}</Button>
       <Button icon="fa-rotate" title="Check for new clips" onclick={() => addToSyncQueue(device.id)} />
       <Button icon="fa-photo-film" title="Browse media" onclick={() => openLibrary(device.id)} disabled={!device.id} />
-      <Button icon="fa-sliders-h" title="Camera settings" onclick={handleSettings} />
     {:else if state === 'away'}
       <Button grow disabled title="The camera is out of range">Out of range</Button>
       <Button icon="fa-photo-film" title="Browse media" onclick={() => openLibrary(device.id)} disabled={!device.id} />
@@ -459,5 +459,5 @@
   }
   .muted { color: var(--text-secondary); white-space: nowrap; }
 
-  .card-actions { display: flex; gap: 8px; margin-top: auto; }
+  .card-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; }
 </style>

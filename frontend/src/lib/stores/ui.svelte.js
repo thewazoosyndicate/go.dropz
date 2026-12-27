@@ -91,6 +91,13 @@ function loadLastVisit() {
   return now;
 }
 
+export function getLibrarySort() {
+  try { return localStorage.getItem('librarySort') || 'date'; } catch (_) { return 'date'; }
+}
+export function setLibrarySort(value) {
+  try { localStorage.setItem('librarySort', value); } catch (_) {}
+}
+
 export function setTheme(value) {
   theme = value;
   document.documentElement.setAttribute('data-theme', value === 'dark' ? 'dark' : '');

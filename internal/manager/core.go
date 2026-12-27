@@ -14,6 +14,7 @@ import (
 	"github.com/dropz/dropz/internal/manager/pairing"
 	"github.com/dropz/dropz/internal/manager/syncer"
 	"github.com/dropz/dropz/internal/model"
+	"github.com/dropz/dropz/internal/power"
 	"github.com/dropz/dropz/internal/store"
 	"tinygo.org/x/bluetooth"
 )
@@ -38,6 +39,10 @@ type GoProManager struct {
 
 	// Channels for the deviceManager select loop
 	statusCheckRequest chan string
+
+	// Only touched by the deviceManager loop
+	awake       power.Blocker
+	awakeFailed bool
 
 	// Component managers
 	syncCoordinator    *syncer.Coordinator

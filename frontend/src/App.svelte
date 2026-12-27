@@ -9,11 +9,13 @@
   import { startDeviceStreaming, cancelAllStreams } from './lib/grpc/streams.js';
   import { loadConfig, loadGroups } from './lib/grpc/actions.js';
   import { setServiceRunning, setBackendProblem } from './lib/stores/connection.svelte.js';
+  import { startUpdateChecks } from './lib/stores/update.svelte.js';
   import { addLog } from './lib/stores/ui.svelte.js';
 
   const { ipcRenderer } = window.require('electron');
 
   loadThemePreference();
+  startUpdateChecks();
 
   // IPC listeners
   ipcRenderer.on('go-binary-status', (event, data) => {

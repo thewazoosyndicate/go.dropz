@@ -2,6 +2,7 @@
   import { getSettingsOpen, setSettingsOpen } from '../lib/stores/ui.svelte.js';
   import { getAppConfig, updateConfigField } from '../lib/stores/config.svelte.js';
   import { updateSetting, resetAllSettings } from '../lib/grpc/actions.js';
+  import { getUpdateCheckEnabled, setUpdateCheckEnabled, getCurrentVersion } from '../lib/stores/update.svelte.js';
   import Toggle from './ui/Toggle.svelte';
   import Button from './ui/Button.svelte';
   import IconButton from './ui/IconButton.svelte';
@@ -106,7 +107,7 @@
             <div class="setting-item toggle-row">
               <div>
                 <span class="setting-label">Sync automatically</span>
-                <p class="setting-hint">Off, cameras only sync when you ask</p>
+                <p class="setting-hint">While on, Dropz keeps the computer awake, the screen may turn off. Off, cameras only sync when you ask</p>
               </div>
               <Toggle checked={config.syncEnabled} onchange={(v) => updateSetting('sync_enabled', v)} />
             </div>
@@ -154,6 +155,17 @@
                 <input type="text" class="folder-input" value={config.destinationFolder || ''} readonly aria-label="Library folder" />
                 <Button icon="fa-folder-open" onclick={browseFolderClick}>Change</Button>
               </div>
+            </div>
+          </div>
+
+          <div class="settings-section">
+            <h3>Updates</h3>
+            <div class="setting-item toggle-row">
+              <div>
+                <span class="setting-label">Tell me about new versions</span>
+                <p class="setting-hint">You have {getCurrentVersion()}. Asks GitHub once a day, installs nothing</p>
+              </div>
+              <Toggle checked={getUpdateCheckEnabled()} onchange={setUpdateCheckEnabled} />
             </div>
           </div>
 

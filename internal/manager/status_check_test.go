@@ -178,3 +178,21 @@ func TestNoSyncQueuedWhileRecording(t *testing.T) {
 		t.Error("sync queued for a camera in use")
 	}
 }
+
+func TestStatusCheckRetriesAreBounded(t *testing.T) {
+	retries := map[string]int{}
+	for i := range statusRetryMax {
+		if !retryStatusCheck(retries, "cam1", false) {
+			t.Fatalf("attempt %d must be retried", i+1)
+		}
+	}
+	if retryStatusCheck(retries, "cam1", false) {
+		t.Fatal("a camera that never answers must wait for its regular check")
+	}
+	if !retryStatusCheck(retries, "cam1", false) {
+		t.Fatal("the next regular check must get its own retries")
+	}
+	if retryStatusCheck(retries, "cam1", true) || len(retries) != 0 {
+		t.Fatal("an answer ends the retries")
+	}
+}

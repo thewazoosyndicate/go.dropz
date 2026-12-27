@@ -1,6 +1,6 @@
 // One item shape for the library and the camera catalog, so both views
 // share the same card, grid, sort, and grouping.
-import { formatBytes, formatDayLabel, dayKey, plural } from './format.js';
+import { formatBytes, formatClock, formatDayLabel, dayKey, plural } from './format.js';
 
 export function fromLibraryVideo(v, cameraName) {
   return {
@@ -56,26 +56,62 @@ export function sortItems(items, sortBy, asc) {
   return list;
 }
 
-// Day groups only make sense in date order; other sorts stay flat.
-// The header names the camera when every file in the day came from one.
-export function groupItems(sorted, sortBy) {
-  if (sortBy !== 'date') return [{ key: 'flat', label: '', meta: '', items: sorted }];
+// Longer than the pause between two clips of one flight, shorter than
+// landing, packing and boarding again.
+const JUMP_GAP_MS = 20 * 60 * 1000;
+
+// Takes the whole library: numbering only the shown files would change a
+// jump's number with every filter.
+export function numberJumps(items) {
+  const jumps = new Map();
+  let jump = null;
+  let previous = null;
+  for (const item of sortItems(items.filter(i => i.createdAt), 'date', true)) {
+    const time = item.createdAt;
+    if (!jump || time - previous > JUMP_GAP_MS) {
+      const sameDay = jump && dayKey(jump.start) === dayKey(time);
+      jump = { start: time, number: sameDay ? jump.number + 1 : 1 };
+    }
+    previous = time;
+    jumps.set(item.key, jump);
+  }
+  return jumps;
+}
+
+function groupKey(item, jump) {
+  return jump ? `jump-${jump.start.getTime()}` : dayKey(item.createdAt);
+}
+
+function groupLabel(item, jump) {
+  if (!jump) return formatDayLabel(item.createdAt) || 'No date';
+  return `${formatDayLabel(jump.start)} · Jump ${jump.number} · ${formatClock(jump.start)}`;
+}
+
+// Groups only make sense in time order; other sorts stay flat.
+// The header names the camera when every file in the group came from one.
+export function groupItems(sorted, sortBy, jumps = new Map()) {
+  if (sortBy !== 'date' && sortBy !== 'jump') return [{ key: 'flat', label: '', meta: '', items: sorted }];
   const out = [];
   const byKey = new Map();
   for (const item of sorted) {
-    const key = dayKey(item.createdAt);
+    const jump = sortBy === 'jump' ? jumps.get(item.key) : null;
+    const key = groupKey(item, jump);
     let g = byKey.get(key);
     if (!g) {
-      g = { key, label: formatDayLabel(item.createdAt), items: [] };
+      g = { key, label: groupLabel(item, jump), items: [] };
       byKey.set(key, g);
       out.push(g);
     }
     g.items.push(item);
   }
   for (const g of out) {
+    if (sortBy === 'jump') {
+      g.items.sort((a, b) => a.cameraName.localeCompare(b.cameraName) || a.createdAt - b.createdAt);
+    }
     const bytes = g.items.reduce((n, i) => n + (i.sizeBytes || 0), 0);
     const cams = new Set(g.items.map(i => i.cameraName));
-    const from = cams.size === 1 && g.items[0].cameraName ? `from ${g.items[0].cameraName}` : '';
+    const from = cams.size === 1 && g.items[0].cameraName ? `from ${g.items[0].cameraName}`
+      : sortBy === 'jump' ? plural(cams.size, 'camera') : '';
     g.meta = [plural(g.items.length, 'file'), formatBytes(bytes), from].filter(Boolean).join(' · ');
   }
   return out;

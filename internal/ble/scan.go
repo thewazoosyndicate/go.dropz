@@ -83,6 +83,14 @@ func (m *Manager) scanOnce(ctx context.Context, callback DeviceDiscoveryCallback
 		defer rescan.Stop()
 	}
 
+	// Before the driver's scan: BlueZ may restart the discovery when a client
+	// joins, which the driver takes for a failure
+	if quiet, err := hearStillCameras(); err != nil {
+		m.log.Debug("Repeated advertisements not available", "err", err)
+	} else {
+		defer quiet()
+	}
+
 	service, _ := bluetooth.ParseUUID(AdvertisementService)
 	err := m.adapter.Scan(func(_ *bluetooth.Adapter, result bluetooth.ScanResult) {
 		// The name covers cameras that leave the service UUID out

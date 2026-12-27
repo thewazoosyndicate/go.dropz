@@ -35,6 +35,10 @@ message CameraStatus {
   // Files on the card beyond the last completed sync's baseline; 0 when
   // unknown or up to date. Derived, never stored.
   int32 new_media_count = 12;
+  // Files the last sync saw on the card and did not find in the library,
+  // because they are older than the days a sync covers or were deleted there
+  int32 only_on_camera_count = 13;
+  int64 only_on_camera_bytes = 14;
 }
 
 // Additional technical metadata about a camera

@@ -305,8 +305,12 @@ type CameraStatus struct {
 	// Files on the card beyond the last completed sync's baseline; 0 when
 	// unknown or up to date. Derived, never stored.
 	NewMediaCount int32 `protobuf:"varint,12,opt,name=new_media_count,json=newMediaCount,proto3" json:"new_media_count,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	// Files the last sync saw on the card and did not find in the library,
+	// because they are older than the days a sync covers or were deleted there
+	OnlyOnCameraCount int32 `protobuf:"varint,13,opt,name=only_on_camera_count,json=onlyOnCameraCount,proto3" json:"only_on_camera_count,omitempty"`
+	OnlyOnCameraBytes int64 `protobuf:"varint,14,opt,name=only_on_camera_bytes,json=onlyOnCameraBytes,proto3" json:"only_on_camera_bytes,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *CameraStatus) Reset() {
@@ -419,6 +423,20 @@ func (x *CameraStatus) GetPreviewEnabled() bool {
 func (x *CameraStatus) GetNewMediaCount() int32 {
 	if x != nil {
 		return x.NewMediaCount
+	}
+	return 0
+}
+
+func (x *CameraStatus) GetOnlyOnCameraCount() int32 {
+	if x != nil {
+		return x.OnlyOnCameraCount
+	}
+	return 0
+}
+
+func (x *CameraStatus) GetOnlyOnCameraBytes() int64 {
+	if x != nil {
+		return x.OnlyOnCameraBytes
 	}
 	return 0
 }
@@ -3897,7 +3915,7 @@ const file_gopro_proto_rawDesc = "" +
 	"bleAddress\x12\x1b\n" +
 	"\twifi_ssid\x18\x05 \x01(\tR\bwifiSsid\x12#\n" +
 	"\rwifi_password\x18\x06 \x01(\tR\fwifiPassword\x12\x12\n" +
-	"\x04rssi\x18\a \x01(\x05R\x04rssi\"\xdf\x03\n" +
+	"\x04rssi\x18\a \x01(\x05R\x04rssi\"\xc1\x04\n" +
 	"\fCameraStatus\x127\n" +
 	"\tlast_seen\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\blastSeen\x12;\n" +
 	"\vlast_synced\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
@@ -3915,7 +3933,9 @@ const file_gopro_proto_rawDesc = "" +
 	"\x0fin_pairing_mode\x18\n" +
 	" \x01(\bR\rinPairingMode\x12'\n" +
 	"\x0fpreview_enabled\x18\v \x01(\bR\x0epreviewEnabled\x12&\n" +
-	"\x0fnew_media_count\x18\f \x01(\x05R\rnewMediaCount\"\xe8\x02\n" +
+	"\x0fnew_media_count\x18\f \x01(\x05R\rnewMediaCount\x12/\n" +
+	"\x14only_on_camera_count\x18\r \x01(\x05R\x11onlyOnCameraCount\x12/\n" +
+	"\x14only_on_camera_bytes\x18\x0e \x01(\x03R\x11onlyOnCameraBytes\"\xe8\x02\n" +
 	"\x0eCameraMetadata\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12)\n" +
 	"\x10firmware_version\x18\x02 \x01(\tR\x0ffirmwareVersion\x12\x14\n" +

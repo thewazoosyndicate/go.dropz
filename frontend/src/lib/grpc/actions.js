@@ -560,6 +560,14 @@ export function trimVideo(videoPath, startMs, endMs) {
 }
 
 // Empty fileNames queues a catalog-only refresh.
+// Everything the camera's cached list has and the library does not
+export async function downloadOnlyOnCamera(cameraId) {
+  const { items } = await fetchCameraMedia(cameraId);
+  const missing = items.filter(i => !i.downloaded).map(i => i.cameraPath);
+  // An empty selection would only refresh the list
+  if (missing.length > 0) await requestMediaDownload(cameraId, missing);
+}
+
 export function requestMediaDownload(cameraId, fileNames) {
   return new Promise((resolve, reject) => {
     const client = getClient();

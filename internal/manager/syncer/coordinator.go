@@ -259,6 +259,7 @@ func (c *Coordinator) PerformCameraSync(task *SyncTask) {
 		for i := len(run.cleanups) - 1; i >= 0; i-- {
 			run.cleanups[i]()
 		}
+		c.countOnlyOnCamera(run)
 		c.recordSession(run)
 	}()
 
@@ -402,6 +403,29 @@ func (c *Coordinator) startPhase(r *syncRun, phase model.SyncPhase) {
 	c.updateEntry(r.task, func(entry *model.SyncQueueEntry) {
 		entry.Phase = phase
 		entry.Phases = phases
+	})
+}
+
+// countOnlyOnCamera remembers what formatting the card now would lose. It runs
+// after failed syncs too: some files may have arrived.
+func (c *Coordinator) countOnlyOnCamera(r *syncRun) {
+	if r.folder == "" {
+		return // without the library every file would look missing
+	}
+	items, listedAt, err := ReadCatalog(r.folder)
+	if err != nil || listedAt.IsZero() {
+		return
+	}
+	var files int32
+	var bytes int64
+	for _, item := range items {
+		if !item.Downloaded {
+			files++
+			bytes += item.SizeBytes
+		}
+	}
+	_ = c.db.UpdateCameraByID(r.task.CameraID, func(cs *model.CameraWithState) {
+		cs.Metadata.OnlyOnCameraFiles, cs.Metadata.OnlyOnCameraBytes = files, bytes
 	})
 }
 

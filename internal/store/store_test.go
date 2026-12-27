@@ -398,3 +398,22 @@ func TestCheckOnReturnStaysOff(t *testing.T) {
 		t.Error("the setting turned itself back on")
 	}
 }
+
+func TestSettingsMissingFromOldFilesKeepDefaults(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "dropz.db")
+	old := `{"camera_states": {}, "config": {"sync_enabled": false, "days_threshold": 7}}`
+	if err := os.WriteFile(path, []byte(old), 0600); err != nil {
+		t.Fatal(err)
+	}
+	st, err := New(path, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, def := st.GetConfig(), model.DefaultConfig()
+	if cfg.SyncEnabled || cfg.DaysThreshold != 7 {
+		t.Errorf("stored settings lost: %+v", cfg)
+	}
+	if cfg.StatusCheckIntervalSeconds != def.StatusCheckIntervalSeconds || !cfg.CheckOnReturn {
+		t.Errorf("missing settings must keep their default: %+v", cfg)
+	}
+}

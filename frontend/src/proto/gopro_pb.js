@@ -1701,7 +1701,9 @@ proto.dropz.CameraStatus.toObject = function(includeInstance, msg) {
     lastSyncError: jspb.Message.getFieldWithDefault(msg, 9, ""),
     inPairingMode: jspb.Message.getBooleanFieldWithDefault(msg, 10, false),
     previewEnabled: jspb.Message.getBooleanFieldWithDefault(msg, 11, false),
-    newMediaCount: jspb.Message.getFieldWithDefault(msg, 12, 0)
+    newMediaCount: jspb.Message.getFieldWithDefault(msg, 12, 0),
+    onlyOnCameraCount: jspb.Message.getFieldWithDefault(msg, 13, 0),
+    onlyOnCameraBytes: jspb.Message.getFieldWithDefault(msg, 14, 0)
   };
 
   if (includeInstance) {
@@ -1787,6 +1789,14 @@ proto.dropz.CameraStatus.deserializeBinaryFromReader = function(msg, reader) {
     case 12:
       var value = /** @type {number} */ (reader.readInt32());
       msg.setNewMediaCount(value);
+      break;
+    case 13:
+      var value = /** @type {number} */ (reader.readInt32());
+      msg.setOnlyOnCameraCount(value);
+      break;
+    case 14:
+      var value = /** @type {number} */ (reader.readInt64());
+      msg.setOnlyOnCameraBytes(value);
       break;
     default:
       reader.skipField();
@@ -1900,6 +1910,20 @@ proto.dropz.CameraStatus.serializeBinaryToWriter = function(message, writer) {
   if (f !== 0) {
     writer.writeInt32(
       12,
+      f
+    );
+  }
+  f = message.getOnlyOnCameraCount();
+  if (f !== 0) {
+    writer.writeInt32(
+      13,
+      f
+    );
+  }
+  f = message.getOnlyOnCameraBytes();
+  if (f !== 0) {
+    writer.writeInt64(
+      14,
       f
     );
   }
@@ -2157,6 +2181,42 @@ proto.dropz.CameraStatus.prototype.getNewMediaCount = function() {
  */
 proto.dropz.CameraStatus.prototype.setNewMediaCount = function(value) {
   return jspb.Message.setProto3IntField(this, 12, value);
+};
+
+
+/**
+ * optional int32 only_on_camera_count = 13;
+ * @return {number}
+ */
+proto.dropz.CameraStatus.prototype.getOnlyOnCameraCount = function() {
+  return /** @type {number} */ (jspb.Message.getFieldWithDefault(this, 13, 0));
+};
+
+
+/**
+ * @param {number} value
+ * @return {!proto.dropz.CameraStatus} returns this
+ */
+proto.dropz.CameraStatus.prototype.setOnlyOnCameraCount = function(value) {
+  return jspb.Message.setProto3IntField(this, 13, value);
+};
+
+
+/**
+ * optional int64 only_on_camera_bytes = 14;
+ * @return {number}
+ */
+proto.dropz.CameraStatus.prototype.getOnlyOnCameraBytes = function() {
+  return /** @type {number} */ (jspb.Message.getFieldWithDefault(this, 14, 0));
+};
+
+
+/**
+ * @param {number} value
+ * @return {!proto.dropz.CameraStatus} returns this
+ */
+proto.dropz.CameraStatus.prototype.setOnlyOnCameraBytes = function(value) {
+  return jspb.Message.setProto3IntField(this, 14, value);
 };
 
 

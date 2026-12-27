@@ -31,6 +31,7 @@ func (m *Manager) Scan(ctx context.Context, callback DeviceDiscoveryCallback) {
 			}
 			continue
 		}
+		started := time.Now()
 		err := m.enableAdapter()
 		if err == nil {
 			err = m.scanOnce(ctx, callback)
@@ -38,6 +39,10 @@ func (m *Manager) Scan(ctx context.Context, callback DeviceDiscoveryCallback) {
 		if err == nil {
 			failures = 0
 			continue
+		}
+		// Interruptions hours apart are no failing adapter
+		if time.Since(started) > listenGrace {
+			failures = 0
 		}
 		failures++
 		problem := describeAdapterError(err)
@@ -107,6 +112,7 @@ func (m *Manager) scanOnce(ctx context.Context, callback DeviceDiscoveryCallback
 			_ = m.adapter.StopScan()
 			m.stopping.Unlock()
 		}
+		endDiscovery()
 	}
 	return err
 }

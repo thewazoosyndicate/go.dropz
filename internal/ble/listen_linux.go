@@ -36,3 +36,17 @@ func hearStillCameras() (func(), error) {
 		_ = bus.Close()
 	}, nil
 }
+
+// endDiscovery ends what the driver left running. When another program makes
+// BlueZ restart its discovery, the driver gives up without ending its own, and
+// every later scan fails with "already in progress".
+func endDiscovery() {
+	// The driver uses this shared connection, and discovery belongs to it
+	bus, err := dbus.SystemBus()
+	if err != nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), scanStopTimeout/2)
+	defer cancel()
+	_ = bus.Object("org.bluez", "/org/bluez/hci0").CallWithContext(ctx, "org.bluez.Adapter1.StopDiscovery", 0).Err
+}

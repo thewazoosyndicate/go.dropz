@@ -207,6 +207,11 @@ func NewGoProManager(dbPath, destinationDir string, log *slog.Logger, logLevel *
 
 	// Trigger BLE status check when a managed camera reappears
 	manager.discoveryProcessor.SetOnCameraReappeared(func(cameraID string, wasGoneFor time.Duration) {
+		// A status check first would cost the waiting sync its own connection
+		if manager.syncCoordinator.Waiting(cameraID) {
+			manager.syncCoordinator.Wake()
+			return
+		}
 		if !db.GetConfig().CheckOnReturn {
 			return
 		}

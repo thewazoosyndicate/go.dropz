@@ -35,6 +35,8 @@
   });
 
   // The backend calls a setting it has no name for "Setting 62"
+  const WIRELESS_BAND = 178;
+
   function isUnnamed(setting) { return setting.name === `Setting ${setting.id}`; }
 
   // Shows the last known settings at once and the camera's own when they come
@@ -174,7 +176,7 @@
                   <option value={setting.value}>{setting.valueName}</option>
                 {/if}
                 {#each setting.options as opt (opt.value)}
-                  <option value={opt.value}>{opt.name}</option>
+                  <option value={opt.value}>{opt.name}{setting.id === WIRELESS_BAND && opt.value === 0 ? ' (downloads 3 times slower)' : ''}</option>
                 {/each}
               </select>
             </div>

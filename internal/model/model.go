@@ -344,8 +344,7 @@ type Config struct {
 	CheckOnReturn              bool   `json:"check_on_return"`
 	SetTimeEnabled             bool   `json:"set_time_enabled"`
 	// TurboEnabled uses Turbo Transfer during offload. Off by default:
-	// it is tuned for the GoPro app's parallel chunked downloads and
-	// measured slower for our single sequential stream on a HERO11.
+	// slower on a HERO11 with one stream and with four.
 	TurboEnabled bool      `json:"turbo_enabled"`
 	LogLevel     string    `json:"log_level"`
 	LastUpdated  time.Time `json:"last_updated"`

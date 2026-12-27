@@ -738,9 +738,8 @@ func (c *Coordinator) stepThumbnails(r *syncRun) error {
 
 // stepDownload toggles turbo when configured and downloads the media.
 func (c *Coordinator) stepDownload(r *syncRun) error {
-	// Turbo Transfer is opt-in: it is tuned for the GoPro app's parallel
-	// chunked downloads and measured slower for our single sequential
-	// stream. `ble-probe validate -wifi -speed` measures both on hardware.
+	// Opt-in: measured slower on a HERO11, with one stream and with four.
+	// `ble-probe validate -wifi -speed` measures another camera.
 	if r.config.TurboEnabled {
 		if err := r.wifi.SetTurboTransfer(r.task.Ctx, true); err != nil {
 			c.log.Debug("Turbo transfer not enabled", "camera", r.task.CameraName, "err", err)

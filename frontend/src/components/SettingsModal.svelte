@@ -175,7 +175,7 @@
               <div class="setting-item toggle-row">
                 <div>
                   <span class="setting-label">Turbo transfer</span>
-                  <p class="setting-hint">Faster on some setups, slower on others. Off is the safe default.</p>
+                  <p class="setting-hint">Leave it off on a HERO11, where it is slower. Other models are not measured.</p>
                 </div>
                 <Toggle checked={config.turboEnabled} onchange={(v) => updateSetting('turbo_enabled', v)} />
               </div>

@@ -210,3 +210,14 @@ Validated so far:
   Joined means an address in 10.5.5.0/24: macOS 15 and later no longer name
   the network without the location permission, and `networksetup` exits 0 on
   failure. First connect may need the Local Network permission.
+- 2026-12-27, HERO11 Black, same MT7925 host, kernel 7.3.6: the driver bug is
+  gone, the first join after another network runs at full rate.
+  Download speed on 5 GHz, signal -52 to -61 dBm, 6s samples, MB/s:
+  1 stream 19.5 to 21.5, 2 streams 19.9 to 21.4, 4 streams 19.4 and 20.6,
+  turbo with 1 stream 17.8 and 16.1, turbo with 4 streams 15.1 and 14.0,
+  BLE dropped 16.6 to 21.5.
+  On 2.4 GHz (setting 178): 5.7 to 5.8, whatever the number of streams.
+  The link runs at 433 Mbit/s, twice what arrives: the camera is the limit.
+  So: 5 GHz, one stream, turbo off, BLE held. That is what Dropz does.
+- 2026-12-27, HERO11 Black, Linux: quit during the WiFi join takes 1s, leaves
+  no profile behind, and the sync starts again at the next launch.

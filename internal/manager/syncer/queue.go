@@ -3,6 +3,7 @@ package syncer
 import (
 	"context"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/dropz/dropz/internal/logging"
@@ -297,14 +298,19 @@ func (c *Coordinator) autoSyncAllowed(cameraID string) bool {
 // syncWaiting reports whether a queued sync could start if the radio were
 // free. An entry for a camera that is away must not lock previews out.
 func (c *Coordinator) syncWaiting() bool {
-	for _, entry := range c.db.GetSyncQueue() {
-		camera, found := c.db.GetCameraByID(entry.CameraID)
-		if found && camera.InManagedPool() && camera.Status.IsReachable &&
-			(entry.Priority >= SyncPriorityManual || c.autoSyncAllowed(entry.CameraID)) {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(c.db.GetSyncQueue(), c.canStart)
+}
+
+// Waiting is syncWaiting for one camera.
+func (c *Coordinator) Waiting(cameraID string) bool {
+	entry := c.queuedEntry(cameraID)
+	return entry != nil && c.canStart(entry)
+}
+
+func (c *Coordinator) canStart(entry *model.SyncQueueEntry) bool {
+	camera, found := c.db.GetCameraByID(entry.CameraID)
+	return found && camera.InManagedPool() && camera.Status.IsReachable &&
+		(entry.Priority >= SyncPriorityManual || c.autoSyncAllowed(entry.CameraID))
 }
 
 // ProcessSyncQueue starts the next eligible sync if the radio is free.

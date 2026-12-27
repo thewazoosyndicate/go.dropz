@@ -6,7 +6,8 @@
    - [x] Quit waits for the backend to leave the camera's WiFi and sleep it
    - [x] Connect watchdog covers notification subscriptions
    - [x] A connect that lands as the watchdog fires is never leaked
-   - [ ] Bench: quit mid-sync on Linux and macOS
+   - [x] Bench: quit mid-sync on Linux
+   - [ ] Bench: quit mid-sync on macOS
 2. Sync integrity
    - [x] Never overwrite a local clip when the camera reuses a file name
    - [x] Never resume a partial that belongs to another clip

@@ -1,4 +1,4 @@
-// gRPC client singleton — uses window.require to bypass Vite bundling
+// gRPC client singleton: uses window.require to bypass Vite bundling
 const path = window.require('path');
 const appRoot = window.__appRoot;
 

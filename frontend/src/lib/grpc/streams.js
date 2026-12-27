@@ -1,4 +1,4 @@
-// gRPC stream management — writes directly to Svelte stores
+// gRPC stream management: writes directly to Svelte stores
 import { getClient, proto } from './client.js';
 import { setPool } from '../stores/devices.svelte.js';
 import { setSyncQueue } from '../stores/sync.svelte.js';

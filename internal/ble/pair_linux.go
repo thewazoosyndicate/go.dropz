@@ -108,7 +108,7 @@ func (m *Manager) pairViaDbus(macAddress string) error {
 
 	m.log.Debug("Initiating D-Bus pairing", "ble_addr", macAddress)
 
-	// Fire Pair() asynchronously — it may never return if device is already connected
+	// Fire Pair() asynchronously: it may never return if device is already connected
 	pairDone := make(chan *dbus.Call, 1)
 	device.Go("org.bluez.Device1.Pair", 0, pairDone)
 

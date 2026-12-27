@@ -23,6 +23,11 @@
    - [x] Tests for server and pairing
    - [x] Remove dead RPCs and constants
 4. Upgrades: Electron, npm, Go modules, CI
+5. Every model, macOS, speed
+   - [x] 2-byte IDs, LIT HERO, MAX 2, RAW photos
+   - [x] Settings in half a second
+   - [x] Bluetooth switched off or on while the app runs
+   - [ ] Bench: macOS (pair, join, leave), HERO13, MAX 2, several cameras at once
 
 ## Sync follow-ups
 

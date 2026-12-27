@@ -12,6 +12,7 @@ import (
 const (
 	adapterRetry    = 5 * time.Second // the user may turn Bluetooth on any time
 	scanStopTimeout = 2 * time.Second
+	scanSettled     = time.Second
 	// A camera is only missing once the scan had this long to hear it
 	listenGrace = 30 * time.Second
 )
@@ -36,7 +37,6 @@ func (m *Manager) Scan(ctx context.Context, callback DeviceDiscoveryCallback) {
 		}
 		if err == nil {
 			failures = 0
-			m.setAdapterProblem("", nil)
 			continue
 		}
 		failures++
@@ -73,6 +73,10 @@ func (m *Manager) scanOnce(ctx context.Context, callback DeviceDiscoveryCallback
 		m.mutex.Unlock()
 		close(stopped)
 	}()
+
+	// The scan only returns when it ends; one that cannot run fails at once
+	running := time.AfterFunc(scanSettled, func() { m.setAdapterProblem("", nil) })
+	defer running.Stop()
 
 	if rescanEvery > 0 {
 		rescan := time.AfterFunc(rescanEvery, func() { _ = m.adapter.StopScan() })

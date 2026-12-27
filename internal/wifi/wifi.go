@@ -3,6 +3,7 @@ package wifi
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -285,12 +286,14 @@ func (m *WiFiManager) ListMedia(ctx context.Context) ([]MediaFile, error) {
 
 			if raw := strings.TrimSuffix(file.Name, filepath.Ext(file.Name)) + ".GPR"; file.Raw == "1" && raw != file.Name {
 				size, err := m.fileSize(ctx, media.Directory+"/"+raw)
-				if err != nil {
-					if ctx.Err() != nil {
-						return nil, ctx.Err()
-					}
+				var refused statusError
+				if errors.As(err, &refused) {
 					m.log.Warn("RAW version not found on the camera", "file", raw, "err", err)
 					continue
+				}
+				if err != nil {
+					// Leaving it out would call the sync complete without it
+					return nil, fmt.Errorf("RAW version of %s: %w", file.Name, err)
 				}
 				add(raw, size)
 			}

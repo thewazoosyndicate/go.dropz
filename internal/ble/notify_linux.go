@@ -12,7 +12,10 @@ import (
 	"tinygo.org/x/bluetooth"
 )
 
-const gattCharacteristic = "org.bluez.GattCharacteristic1"
+const (
+	gattCharacteristic = "org.bluez.GattCharacteristic1"
+	bluezDevice        = "org.bluez.Device1"
+)
 
 // notifications receives characteristic values on a D-Bus connection of its
 // own. The one tinygo shares starts a goroutine for every signal it cannot
@@ -23,6 +26,7 @@ type notifyBus struct {
 	mu     sync.Mutex
 	bus    *dbus.Conn
 	routes map[dbus.ObjectPath]func([]byte)
+	links  map[dbus.ObjectPath]func() // run once the device is disconnected
 }
 
 // notify calls receive with each value the characteristic sends, in order,
@@ -50,6 +54,27 @@ func (m *Manager) notify(macAddress string, char bluetooth.DeviceCharacteristic,
 	}, nil
 }
 
+// watchLink reports the camera dropping the link, which tinygo does not on
+// Linux: commands sent after that would each run into their timeout.
+func (m *Manager) watchLink(macAddress string, c *conn) (stop func()) {
+	if _, err := notifications.open(); err != nil {
+		return func() {} // subscribing fails next, and says why
+	}
+	path := bluezDevicePath(macAddress)
+	notifications.watch(path, func() { m.linkLost(macAddress, c) })
+	return func() { notifications.watch(path, nil) }
+}
+
+func (n *notifyBus) watch(path dbus.ObjectPath, lost func()) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if lost == nil {
+		delete(n.links, path)
+	} else {
+		n.links[path] = lost
+	}
+}
+
 func (n *notifyBus) open() (*dbus.Conn, error) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
@@ -60,17 +85,21 @@ func (n *notifyBus) open() (*dbus.Conn, error) {
 	if err != nil {
 		return nil, fmt.Errorf("failed to connect to system D-Bus: %w", err)
 	}
-	if err := bus.AddMatchSignal(
-		dbus.WithMatchInterface("org.freedesktop.DBus.Properties"),
-		dbus.WithMatchMember("PropertiesChanged"),
-		dbus.WithMatchArg(0, gattCharacteristic),
-	); err != nil {
-		_ = bus.Close()
-		return nil, err
+	for _, changed := range []string{gattCharacteristic, bluezDevice} {
+		if err := bus.AddMatchSignal(
+			dbus.WithMatchInterface("org.freedesktop.DBus.Properties"),
+			dbus.WithMatchMember("PropertiesChanged"),
+			dbus.WithMatchArg(0, changed),
+		); err != nil {
+			_ = bus.Close()
+			return nil, err
+		}
 	}
 	signals := make(chan *dbus.Signal, 64)
 	bus.Signal(signals)
-	n.bus, n.routes = bus, make(map[dbus.ObjectPath]func([]byte))
+	n.bus = bus
+	n.routes = make(map[dbus.ObjectPath]func([]byte))
+	n.links = make(map[dbus.ObjectPath]func())
 	go n.deliver(signals)
 	return bus, nil
 }
@@ -87,7 +116,17 @@ func (n *notifyBus) route(path dbus.ObjectPath, receive func([]byte)) {
 
 func (n *notifyBus) deliver(signals <-chan *dbus.Signal) {
 	for signal := range signals {
-		value, ok := changedValue(signal)
+		if connected, ok := changedProperty(signal, bluezDevice, "Connected").(bool); ok && !connected {
+			n.mu.Lock()
+			lost := n.links[signal.Path]
+			n.mu.Unlock()
+			if lost != nil {
+				// Its teardown calls BlueZ, which must not hold up other cameras
+				go lost()
+			}
+			continue
+		}
+		value, ok := changedProperty(signal, gattCharacteristic, "Value").([]byte)
 		if !ok {
 			continue
 		}
@@ -100,16 +139,13 @@ func (n *notifyBus) deliver(signals <-chan *dbus.Signal) {
 	}
 }
 
-func changedValue(signal *dbus.Signal) ([]byte, bool) {
-	if len(signal.Body) < 2 || signal.Body[0] != gattCharacteristic {
-		return nil, false
+// changedProperty is nil when the signal is not about that property.
+func changedProperty(signal *dbus.Signal, iface, name string) any {
+	if len(signal.Body) < 2 || signal.Body[0] != iface {
+		return nil
 	}
-	changes, ok := signal.Body[1].(map[string]dbus.Variant)
-	if !ok {
-		return nil, false
-	}
-	value, ok := changes["Value"].Value().([]byte)
-	return value, ok
+	changes, _ := signal.Body[1].(map[string]dbus.Variant)
+	return changes[name].Value()
 }
 
 // characteristicPath looks up what tinygo knows but does not tell.

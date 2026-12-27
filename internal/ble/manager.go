@@ -87,6 +87,7 @@ type Manager struct {
 
 	ready          atomic.Bool   // adapter enabled at least once
 	scanStopped    chan struct{} // closed when the running scan ends; nil while idle
+	stopping       sync.Mutex    // held around the driver's StopScan
 	listeningSince time.Time     // zero while the scan is paused
 	adapterProblem string
 	adapterChanged func()
@@ -252,15 +253,15 @@ func NewManager(adapter *bluetooth.Adapter, log *slog.Logger) *Manager {
 		log:               log.With("component", "ble"),
 	}
 	if adapter != nil {
-		// Our own teardown drops conn state before device.Disconnect, so a
-		// disconnect that still has conn state is the camera dropping the link.
+		// macOS only, watchLink does it on Linux. Our own teardown drops conn
+		// state before device.Disconnect, so a disconnect that still has conn
+		// state is the camera dropping the link.
 		adapter.SetConnectionStateHandler(func(device bluetooth.Device, state bluetooth.ConnectionState) {
 			if state.Connected {
 				return
 			}
 			addr := device.Address.String()
 			if c := m.getConn(addr); c != nil {
-				m.log.Info("Camera dropped BLE link", "ble_addr", addr, "err", state.Err)
 				// Not on the driver's own goroutine: the teardown calls it back
 				go m.linkLost(addr, c)
 			}
@@ -364,13 +365,20 @@ func (m *Manager) Stop() error {
 
 	m.mutex.RLock()
 	addresses := make([]string, 0, len(m.conns))
+	lingering := make(map[string]bool)
 	for macAddress := range m.conns {
 		addresses = append(addresses, macAddress)
+		lingering[macAddress] = m.lingering[macAddress] != nil
 	}
 	m.mutex.RUnlock()
 
 	for _, macAddress := range addresses {
-		if err := m.Disconnect(macAddress); err != nil {
+		disconnect := m.Disconnect
+		if lingering[macAddress] {
+			// The user may be filming with the settings just made
+			disconnect = m.DisconnectQuietly
+		}
+		if err := disconnect(macAddress); err != nil {
 			m.log.Warn("Failed to disconnect", "ble_addr", macAddress, "err", err)
 		}
 	}

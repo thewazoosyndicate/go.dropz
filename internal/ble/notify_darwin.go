@@ -9,3 +9,6 @@ import "tinygo.org/x/bluetooth"
 func (m *Manager) notify(_ string, char bluetooth.DeviceCharacteristic, receive func([]byte)) (stop func(), err error) {
 	return func() {}, char.EnableNotifications(receive)
 }
+
+// watchLink has nothing to add: the driver reports dropped links itself.
+func (m *Manager) watchLink(string, *conn) (stop func()) { return func() {} }

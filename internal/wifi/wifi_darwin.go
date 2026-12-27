@@ -21,7 +21,7 @@ const (
 	leaveTimeout   = 25 * time.Second
 )
 
-// joined is the camera network this process put the computer on.
+// joined is the camera network this process joined last, or tried to.
 var joined struct {
 	sync.Mutex
 	ssid string
@@ -81,6 +81,10 @@ func (m *WiFiManager) Connect(ctx context.Context, ssid, password string) error 
 		m.leave(ctx, device)
 	}
 
+	// Before joining: Disconnect has to undo a join cut short, too
+	joined.Lock()
+	joined.ssid = ssid
+	joined.Unlock()
 	for attempt := 1; attempt <= joinAttempts; attempt++ {
 		if attempt > 1 {
 			if err := pause(ctx, 2*time.Second); err != nil {
@@ -88,9 +92,6 @@ func (m *WiFiManager) Connect(ctx context.Context, ssid, password string) error 
 			}
 		}
 		if err = m.join(ctx, device, ssid, password); err == nil {
-			joined.Lock()
-			joined.ssid = ssid
-			joined.Unlock()
 			if err = waitAddress(ctx, device, true, addressTimeout); err == nil {
 				return nil
 			}
@@ -176,6 +177,10 @@ func (m *WiFiManager) Disconnect() error {
 		if _, err := run(ctx, "", "networksetup", "-removepreferredwirelessnetwork", device, ssid); err != nil {
 			m.log.Debug("Camera network stays in the known networks", "ssid", ssid, "err", err)
 		}
+	}
+	if ssid != "" && !hasCameraAddress(device) {
+		// A join cut short may still be going through
+		_ = waitAddress(ctx, device, true, 3*time.Second)
 	}
 	if !hasCameraAddress(device) {
 		return nil

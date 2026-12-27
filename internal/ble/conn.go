@@ -243,6 +243,11 @@ func (m *Manager) connectOnce(macAddress string, addr bluetooth.Address, profile
 		}
 	}()
 
+	if unwatch := m.watchLink(macAddress, c); !m.updateConn(macAddress, c, func() { c.unsubscribe = append(c.unsubscribe, unwatch) }) {
+		unwatch()
+		return true, errDroppedMidSetup
+	}
+
 	if profile.preDiscovery != nil {
 		profile.preDiscovery(macAddress)
 	}
@@ -466,6 +471,7 @@ func (m *Manager) dropConn(macAddress string) *conn {
 // again instead of talking to nobody.
 func (m *Manager) linkLost(macAddress string, c *conn) {
 	if m.getConn(macAddress) == c {
+		m.log.Info("Camera dropped BLE link", "ble_addr", macAddress)
 		m.dropConn(macAddress)
 	}
 }

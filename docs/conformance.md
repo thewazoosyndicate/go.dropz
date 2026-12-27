@@ -122,6 +122,9 @@ real-capture test vector. When SDKs disagree, the spec + Kotlin vector win.
   button press. Fleet reachability windows must assume this.
 - Only a HERO11 has been on the bench since these model paths were written.
   HERO9/10, MAX 2, LIT HERO and Mission 1 follow the spec alone.
+- Group photos (burst, time lapse) have no size in the list and are told apart
+  by capture time. Changing the computer's time zone between two syncs of the
+  same day downloads them again beside the first copy.
 - 360 clips are downloaded and previewed, not trimmed.
 
 ## Hardware validation

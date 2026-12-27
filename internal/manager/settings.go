@@ -189,7 +189,12 @@ func (m *GoProManager) ApplyCameraSettings(cameraID string, changes map[int32]in
 			return errCameraInUse
 		}
 		results, err = writeSettings(changes, func(id uint16, value int64) error {
-			return m.ble.SetSetting(bleAddress, id, value)
+			err := m.ble.SetSetting(bleAddress, id, value)
+			if err != nil && !errors.Is(err, ble.ErrSettingRejected) && m.ble.IsConnected(bleAddress) {
+				// The camera is still there: the other settings may go through
+				return fmt.Errorf("%w: %w", ble.ErrSettingRejected, err)
+			}
+			return err
 		})
 		if err != nil {
 			return err

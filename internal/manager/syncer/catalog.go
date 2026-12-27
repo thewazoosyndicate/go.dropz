@@ -29,7 +29,12 @@ type catalogEntry struct {
 	CreatedAt  time.Time `json:"created_at"`
 }
 
+// catalogVersion grows when ListMedia learns to list more: a catalog from
+// before cannot prove that everything on the card was downloaded.
+const catalogVersion = 2
+
 type catalogFile struct {
+	Version   int            `json:"version"`
 	UpdatedAt time.Time      `json:"updated_at"`
 	Files     []catalogEntry `json:"files"`
 }
@@ -57,7 +62,7 @@ func WriteCatalog(cameraFolder string, files []wifi.MediaFile) error {
 	if err := os.MkdirAll(cameraFolder, 0755); err != nil {
 		return err
 	}
-	cat := catalogFile{UpdatedAt: time.Now(), Files: make([]catalogEntry, 0, len(files))}
+	cat := catalogFile{Version: catalogVersion, UpdatedAt: time.Now(), Files: make([]catalogEntry, 0, len(files))}
 	for _, f := range files {
 		cat.Files = append(cat.Files, catalogEntry{
 			Name:       f.Name,
@@ -76,6 +81,14 @@ func WriteCatalog(cameraFolder string, files []wifi.MediaFile) error {
 		return err
 	}
 	return os.Rename(tmp, path)
+}
+
+// catalogComplete reports a catalog written by a version that lists as much as
+// this one.
+func catalogComplete(cameraFolder string) bool {
+	data, err := os.ReadFile(filepath.Join(cameraFolder, catalogFileName))
+	var cat catalogFile
+	return err == nil && json.Unmarshal(data, &cat) == nil && cat.Version >= catalogVersion
 }
 
 // readMediaList loads the cached card listing; empty when never synced.

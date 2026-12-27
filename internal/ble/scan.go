@@ -79,7 +79,7 @@ func (m *Manager) scanOnce(ctx context.Context, callback DeviceDiscoveryCallback
 	defer running.Stop()
 
 	if rescanEvery > 0 {
-		rescan := time.AfterFunc(rescanEvery, func() { _ = m.adapter.StopScan() })
+		rescan := time.AfterFunc(rescanEvery, func() { m.stopDriver(stopped) })
 		defer rescan.Stop()
 	}
 
@@ -93,32 +93,50 @@ func (m *Manager) scanOnce(ctx context.Context, callback DeviceDiscoveryCallback
 		}
 	})
 	if err != nil {
-		// The driver can fail and still believe it is scanning
-		_ = m.adapter.StopScan()
+		// The driver can fail and still believe it is scanning. Whoever holds
+		// the lock is stopping it already, and waits for this to return.
+		if m.stopping.TryLock() {
+			_ = m.adapter.StopScan()
+			m.stopping.Unlock()
+		}
 	}
 	return err
 }
 
-// stopScan returns once the driver has stopped scanning. Repeated because a
-// scan that is only starting refuses to stop.
+// stopScan returns once the driver has stopped scanning.
 func (m *Manager) stopScan() {
 	m.mutex.Lock()
 	stopped := m.scanStopped
 	m.listeningSince = time.Time{}
 	m.mutex.Unlock()
-	if stopped == nil {
-		return
+	if stopped != nil && !m.stopDriver(stopped) {
+		m.log.Warn("Bluetooth scan did not stop in time")
 	}
+}
+
+// stopDriver ends the scan that closes stopped. One caller at a time, held
+// until the scan is over: the driver panics when stopped twice.
+func (m *Manager) stopDriver(stopped <-chan struct{}) bool {
+	m.stopping.Lock()
+	defer m.stopping.Unlock()
 	deadline := time.After(scanStopTimeout)
 	for {
-		_ = m.adapter.StopScan()
 		select {
 		case <-stopped:
-			return
+			return true
+		default:
+		}
+		retry := deadline
+		if m.adapter.StopScan() != nil {
+			// A scan that is only starting refuses to stop
+			retry = time.After(20 * time.Millisecond)
+		}
+		select {
+		case <-stopped:
+			return true
 		case <-deadline:
-			m.log.Warn("Bluetooth scan did not stop in time")
-			return
-		case <-time.After(20 * time.Millisecond):
+			return false
+		case <-retry:
 		}
 	}
 }

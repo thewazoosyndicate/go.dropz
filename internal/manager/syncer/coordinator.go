@@ -492,7 +492,11 @@ func (c *Coordinator) stepSkipIfClean(r *syncRun) error {
 		return nil
 	}
 
-	items, updatedAt, err := ReadCatalog(filepath.Join(r.config.DestinationFolder, r.camera.Camera.WiFiSSID))
+	folder := filepath.Join(r.config.DestinationFolder, r.camera.Camera.WiFiSSID)
+	if !catalogComplete(folder) {
+		return nil
+	}
+	items, updatedAt, err := ReadCatalog(folder)
 	if err != nil || updatedAt.IsZero() {
 		return nil
 	}

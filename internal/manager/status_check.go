@@ -38,9 +38,6 @@ func (m *GoProManager) enqueueStatusChecks() {
 		if m.db.IsCameraSyncPaused(cs.Camera.ID) {
 			continue
 		}
-		if m.ble.IsConnected(cs.Camera.BLEAddress) {
-			continue
-		}
 		select {
 		case m.statusCheckRequest <- cs.Camera.ID:
 		default:
@@ -57,9 +54,6 @@ func (m *GoProManager) checkSingleCameraStatusByID(cameraID string) {
 		return
 	}
 	if !cs.Status.IsReachable || cs.Status.IsSyncing || cs.Status.IsPairing {
-		return
-	}
-	if m.ble.IsConnected(cs.Camera.BLEAddress) {
 		return
 	}
 	if m.db.IsCameraSyncPaused(cameraID) {

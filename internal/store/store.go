@@ -776,11 +776,17 @@ func (db *Store) SetCameraPairedByID(cameraID string, isPaired bool) error {
 
 func (db *Store) UpdateCameraSyncingStatusByID(cameraID string, isSyncing bool) error {
 	return db.updateCameraStatusByID(cameraID, func(s *model.CameraStatus) bool {
-		if s.IsSyncing && !isSyncing {
-			s.LastSeen = time.Now() // give it time to advertise again
-		}
 		s.IsSyncing = isSyncing
 		return false // transient UI state, reset at startup anyway
+	})
+}
+
+// MarkCameraSeen records contact other than an advertisement: a camera that was
+// just connected needs time to advertise again.
+func (db *Store) MarkCameraSeen(cameraID string) error {
+	return db.updateCameraStatusByID(cameraID, func(s *model.CameraStatus) bool {
+		s.LastSeen = time.Now()
+		return false
 	})
 }
 

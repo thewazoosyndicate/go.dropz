@@ -337,6 +337,10 @@ func TestSyncingCameraStaysReachable(t *testing.T) {
 		t.Error("a syncing camera went unreachable")
 	}
 	_ = st.UpdateCameraSyncingStatusByID("cam1", false)
+	_ = st.MarkCameraSeen("cam1")
+	if gone := st.MarkCamerasUnreachableBefore(time.Now().Add(-time.Minute)); len(gone) != 0 {
+		t.Error("a camera seen just now went unreachable")
+	}
 	if gone := st.MarkCamerasUnreachableBefore(later); len(gone) != 1 {
 		t.Error("an idle silent camera must go unreachable")
 	}

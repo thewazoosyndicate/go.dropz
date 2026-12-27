@@ -424,10 +424,14 @@ func (c *Coordinator) stepConnectBLE(r *syncRun) error {
 	if err := c.bleOperation(r.task.Ctx, func() error {
 		return c.ble.Connect(r.bleAddress)
 	}); err != nil {
+		if errors.Is(err, ble.ErrConnectStalled) {
+			return stepError{"No answer over Bluetooth. Is the camera on and nearby?", err}
+		}
 		return err
 	}
 
 	r.cleanup(func() {
+		_ = c.db.MarkCameraSeen(r.task.CameraID)
 		// Fresh ctx: teardown must run even after cancel or timeout,
 		// otherwise the camera stays awake with the AP up.
 		ctx, cancel := context.WithTimeout(context.Background(), teardownTimeout)

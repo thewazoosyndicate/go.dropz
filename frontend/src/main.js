@@ -216,7 +216,9 @@ function createWindow() {
       preload: path.join(__dirname, 'preload.js'),
       webSecurity: true
     },
-    show: false
+    // Shown at once: on Wayland, ready-to-show may never fire for a hidden
+    // window. The colour avoids a white flash before the first paint.
+    backgroundColor: '#121212'
   });
 
   // Set Content-Security-Policy before loading the file
@@ -239,14 +241,9 @@ function createWindow() {
     }
   });
 
-  // Show window when ready. Deliberately does NOT start the backend: on
-  // macOS, closing the window and clicking the dock icon runs createWindow
-  // again, which spawned a second backend onto the port the first one still
-  // held. The backend's lifetime belongs to the app, not to the window.
-  mainWindow.once('ready-to-show', () => {
-    mainWindow.show();
-  });
-
+  // Never start the backend here: on macOS, closing the window and clicking
+  // the dock icon runs createWindow again, which spawned a second backend
+  // onto the port the first one still held.
   mainWindow.on('closed', () => {
     mainWindow = null;
   });

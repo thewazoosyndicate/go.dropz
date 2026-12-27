@@ -18,6 +18,12 @@ const profilePrefix = "dropz-"
 func (m *WiFiManager) Connect(ctx context.Context, ssid, password string) error {
 	m.log.Debug("Connecting to WiFi network", "ssid", ssid)
 
+	// Only a clear "disabled" counts: nmcli failing says nothing about the radio
+	if out, err := exec.CommandContext(ctx, "nmcli", "-t", "radio", "wifi").Output(); err == nil &&
+		strings.TrimSpace(string(out)) == "disabled" {
+		return ErrRadioOff
+	}
+
 	connName := profilePrefix + ssid
 
 	// Clean up any stale connection profiles for this SSID

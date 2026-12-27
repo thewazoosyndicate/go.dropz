@@ -3,6 +3,7 @@
   import { getSyncEntryForCamera, getQueuePosition, getActiveSyncEntry } from '../lib/stores/sync.svelte.js';
   import { getGroups } from '../lib/stores/groups.svelte.js';
   import { displayName, factoryName, findDeviceById } from '../lib/stores/devices.svelte.js';
+  import { getAppConfig } from '../lib/stores/config.svelte.js';
   import { openCameraSettings, openLibrary, openActivity, addToast } from '../lib/stores/ui.svelte.js';
   import { formatBytes, formatRate, formatEta, formatTimeAgo, plural } from '../lib/format.js';
   import Button from './ui/Button.svelte';
@@ -16,6 +17,10 @@
   let name = $derived(displayName(device));
   let factory = $derived(factoryName(device));
   let subtitle = $derived([device.model, factory !== name ? factory : ''].filter(Boolean).join(' · '));
+
+  // A sync only takes clips from this window; the card must not claim more
+  let days = $derived(getAppConfig()?.daysThreshold || 7);
+  let windowText = $derived(days === 1 ? 'the last 24 hours' : `the last ${days} days`);
 
   let syncEntry = $derived(getSyncEntryForCamera(device.id));
   let inQueue = $derived(!!syncEntry);
@@ -245,8 +250,8 @@
       </div>
     {:else}
       <div class="block ok">
-        <div class="headline"><i class="fas fa-check" aria-hidden="true"></i> Everything in your library</div>
-        <span class="detail">{lastSyncedText ? `Last sync ${lastSyncedText}.` : 'Not synced yet.'}</span>
+        <div class="headline"><i class="fas fa-check" aria-hidden="true"></i> No new clips to sync</div>
+        <span class="detail">{lastSyncedText ? `Last sync ${lastSyncedText}, covers ${windowText}.` : 'Not synced yet.'}</span>
       </div>
     {/if}
   </div>

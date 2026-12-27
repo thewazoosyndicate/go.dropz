@@ -4,6 +4,8 @@ package wifi
 
 import (
 	"context"
+	"errors"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -42,5 +44,17 @@ esac
 	}
 	if len(deletes) != 1 || deletes[0] != "connection delete id dropz-GP:1234" {
 		t.Errorf("deletes = %q, want only the camera profile", deletes)
+	}
+}
+
+func TestConnectReportsRadioOff(t *testing.T) {
+	calls := fakeNmcli(t, `case "$*" in *"radio wifi"*) echo disabled;; esac
+`)
+	err := NewWiFiManager(slog.New(slog.DiscardHandler)).Connect(context.Background(), "GP", "pw")
+	if !errors.Is(err, ErrRadioOff) {
+		t.Errorf("err = %v, want ErrRadioOff", err)
+	}
+	if strings.Contains(calls(), "connection") {
+		t.Errorf("profiles touched with the radio off: %q", calls())
 	}
 }

@@ -34,6 +34,9 @@ var (
 	// ErrLinkLost ends a run whose camera stopped answering.
 	ErrLinkLost = errors.New("camera WiFi link lost")
 
+	// ErrRadioOff means the user switched WiFi off on this computer.
+	ErrRadioOff = errors.New("WiFi is switched off")
+
 	errStalled = errors.New("transfer stalled")
 )
 

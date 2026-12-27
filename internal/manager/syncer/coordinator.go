@@ -615,6 +615,9 @@ func (c *Coordinator) stepConnectWiFi(r *syncRun) error {
 	defer cancel()
 
 	if err := r.wifi.Connect(wifiCtx, r.camera.Camera.WiFiSSID, r.camera.Camera.WiFiPassword); err != nil {
+		if errors.Is(err, wifi.ErrRadioOff) {
+			return stepError{"WiFi is off on this computer, turn it on to sync", err}
+		}
 		return err
 	}
 	c.log.Info("WiFi connected to camera", "camera", r.camera.Camera.Name, "ssid", r.camera.Camera.WiFiSSID)

@@ -52,7 +52,7 @@
     if (fresh > 0) return { icon: 'fa-video', cls: 'fresh', label: `${fresh} new on camera` };
     const latest = managed.map(d => d.lastSynced).filter(Boolean).sort((a, b) => b - a)[0];
     const ago = formatTimeAgo(latest);
-    return { icon: 'fa-check', cls: 'ok', label: ago ? `Everything synced · ${ago}` : 'Ready' };
+    return { icon: 'fa-check', cls: 'ok', label: ago ? `Up to date · ${ago}` : 'Ready' };
   });
 </script>
 

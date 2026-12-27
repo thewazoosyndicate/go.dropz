@@ -14,8 +14,8 @@
 <div class="toolbar">
   <div class="chips">
     {#if leading}{@render leading()}{/if}
-    <button class="chip" class:active={kind === 'video'} onclick={() => toggleKind('video')}>Videos</button>
-    <button class="chip" class:active={kind === 'photo'} onclick={() => toggleKind('photo')}>Photos</button>
+    <button class={['chip', { active: kind === 'video' }]} onclick={() => toggleKind('video')}>Videos</button>
+    <button class={['chip', { active: kind === 'photo' }]} onclick={() => toggleKind('photo')}>Photos</button>
   </div>
   <div class="trailing">
     <select bind:value={sortBy} aria-label="Sort by">

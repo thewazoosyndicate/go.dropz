@@ -82,6 +82,7 @@ func toProtoSyncQueueEntry(e *model.SyncQueueEntry) *protocol.SyncQueueEntry {
 		Files:            toProtoSyncFiles(e.Files),
 		StepIndex:        e.StepIndex,
 		StepCount:        e.StepCount,
+		Preview:          e.Preview,
 	}
 	if !e.StartedAt.IsZero() {
 		out.StartedAt = timestamppb.New(e.StartedAt)
@@ -191,9 +192,9 @@ func toProtoSyncSession(s *model.SyncSession) *protocol.SyncSession {
 
 func toProtoGroup(g *model.Group) *protocol.Group {
 	protoGroup := &protocol.Group{
-		Id:        g.ID,
-		Name:      g.Name,
-		CameraIds: make([]string, len(g.CameraIDs)),
+		Id:         g.ID,
+		Name:       g.Name,
+		CameraIds:  make([]string, len(g.CameraIDs)),
 		CreatedAt:  timestamppb.New(g.CreatedAt),
 		UpdatedAt:  timestamppb.New(g.UpdatedAt),
 		SyncPaused: g.SyncPaused,
@@ -268,7 +269,6 @@ func toProtoSettingApplyResults(results []model.SettingApplyResult) []*protocol.
 func toProtoConfig(c model.Config) *protocol.Config {
 	return &protocol.Config{
 		SyncEnabled:                c.SyncEnabled,
-		ScanIntervalSeconds:        c.ScanIntervalSeconds,
 		ConnectTimeoutSeconds:      c.ConnectTimeoutSeconds,
 		DaysThreshold:              c.DaysThreshold,
 		DestinationFolder:          c.DestinationFolder,

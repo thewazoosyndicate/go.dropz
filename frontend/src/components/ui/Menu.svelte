@@ -64,7 +64,7 @@
 <svelte:window onclick={onWindowClick} onkeydown={onKeydown} onresize={close} />
 
 <div class="menu">
-  <button class="trigger" class:open bind:this={trigger} onclick={toggle} {title} aria-label={title}
+  <button class={['trigger', { open }]} bind:this={trigger} onclick={toggle} {title} aria-label={title}
           aria-haspopup="menu" aria-expanded={open}>
     <i class="fas {icon}" aria-hidden="true"></i>
   </button>
@@ -74,18 +74,18 @@
          style:top={pos.up ? 'auto' : `${pos.top}px`}
          style:bottom={pos.up ? `${window.innerHeight - pos.top}px` : 'auto'}>
       {#each items as item (item.label)}
-        <button class="item" class:danger={item.danger} role="menuitem"
+        <button class={['item', { danger: item.danger }]} role="menuitem"
                 aria-haspopup={item.items ? 'menu' : undefined} aria-expanded={item.items ? expanded === item.label : undefined}
                 disabled={item.disabled} onclick={(e) => pick(item, e)}>
           {#if item.icon}<i class="fas {item.icon}" aria-hidden="true"></i>{/if}
           <span class="label">{confirming === item.label ? `Confirm ${item.label.toLowerCase()}?` : item.label}</span>
-          {#if item.items}<i class="fas fa-chevron-down caret" class:open={expanded === item.label} aria-hidden="true"></i>{/if}
+          {#if item.items}<i class={['fas fa-chevron-down caret', { open: expanded === item.label }]} aria-hidden="true"></i>{/if}
           {#if item.checked}<i class="fas fa-check tick" aria-hidden="true"></i>{/if}
         </button>
         {#if item.items && expanded === item.label}
           <div class="sub" role="group">
             {#each item.items as child (child.label)}
-              <button class="item child" class:danger={child.danger} role="menuitem"
+              <button class={['item child', { danger: child.danger }]} role="menuitem"
                       disabled={child.disabled} onclick={(e) => pick(child, e)}>
                 {#if child.icon}<i class="fas {child.icon}" aria-hidden="true"></i>{/if}
                 <span class="label">{child.label}</span>

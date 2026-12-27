@@ -4,17 +4,33 @@ package wifi
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os/exec"
+	"slices"
 	"strings"
 	"time"
+)
+
+// profilePrefix marks the NetworkManager profiles dropz owns.
+const profilePrefix = "dropz-"
+
+const (
+	joinAttempts   = 10
+	visibleTimeout = 15 * time.Second
 )
 
 // Connect connects to a GoPro WiFi network using NetworkManager (nmcli)
 func (m *WiFiManager) Connect(ctx context.Context, ssid, password string) error {
 	m.log.Debug("Connecting to WiFi network", "ssid", ssid)
 
-	connName := fmt.Sprintf("dropz-%s", ssid)
+	// Only a clear "disabled" counts: nmcli failing says nothing about the radio
+	if out, err := exec.CommandContext(ctx, "nmcli", "-t", "radio", "wifi").Output(); err == nil &&
+		strings.TrimSpace(string(out)) == "disabled" {
+		return ErrRadioOff
+	}
+
+	connName := profilePrefix + ssid
 
 	// Clean up any stale connection profiles for this SSID
 	for _, name := range []string{ssid, connName} {
@@ -24,9 +40,11 @@ func (m *WiFiManager) Connect(ctx context.Context, ssid, password string) error 
 	// Create a proper connection profile
 	// wifi.powersave 2 = disabled. NetworkManager's default powersave
 	// collapses GoPro AP throughput to under 1 MB/s on many NICs.
+	// autoconnect no: a camera left awake must never win over the user's WiFi.
 	addCmd := exec.CommandContext(ctx, "nmcli", "connection", "add",
 		"type", "wifi",
 		"con-name", connName,
+		"autoconnect", "no",
 		"ifname", "*",
 		"ssid", ssid,
 		"wifi-sec.key-mgmt", "wpa-psk",
@@ -38,98 +56,77 @@ func (m *WiFiManager) Connect(ctx context.Context, ssid, password string) error 
 			ssid, addErr, strings.TrimSpace(string(addOutput)))
 	}
 
-	// Try to activate, retrying while the AP becomes visible
-	var lastErr error
-	for attempt := 1; attempt <= 10; attempt++ {
-		// Trigger a WiFi rescan so nmcli can discover the new AP
-		_ = exec.CommandContext(ctx, "nmcli", "device", "wifi", "rescan").Run()
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(2 * time.Second):
-		}
-
-		upCmd := exec.CommandContext(ctx, "nmcli", "connection", "up", "id", connName)
-		if output, err := upCmd.CombinedOutput(); err != nil {
-			lastErr = fmt.Errorf("%w (nmcli: %s)", err, strings.TrimSpace(string(output)))
-			m.log.Debug("WiFi activation attempt failed", "ssid", ssid, "attempt", attempt, "max", 10, "err", lastErr)
-		} else {
+	var err error
+	for attempt := 1; attempt <= joinAttempts; attempt++ {
+		waitVisible(ctx, ssid)
+		// Returns once the camera handed out an address
+		var output []byte
+		output, err = exec.CommandContext(ctx, "nmcli", "connection", "up", "id", connName).CombinedOutput()
+		if err == nil {
 			m.log.Debug("WiFi connection activated", "connection", connName)
-			lastErr = nil
-			break
-		}
-
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		default:
-		}
-	}
-
-	if lastErr != nil {
-		return fmt.Errorf("failed to activate WiFi connection %s after 10 attempts: %w", connName, lastErr)
-	}
-
-	for i := 0; i < 10; i++ {
-		if m.isConnectedTo(ssid) {
 			return nil
 		}
-		select {
-		case <-ctx.Done():
+		if ctx.Err() != nil {
 			return ctx.Err()
-		case <-time.After(1 * time.Second):
 		}
+		err = fmt.Errorf("%w (nmcli: %s)", err, strings.TrimSpace(string(output)))
+		m.log.Debug("WiFi activation attempt failed", "ssid", ssid, "attempt", attempt, "max", joinAttempts, "err", err)
 	}
-	return fmt.Errorf("timed out waiting for connection to %s", ssid)
+	return fmt.Errorf("failed to join %s after %d attempts: %w", ssid, joinAttempts, err)
 }
 
-// Disconnect brings down only the dropz-created camera profiles; the user's
-// own WiFi connections must survive a sync. Bounded by its own timeout so a
-// hung nmcli cannot stall sync teardown forever.
+// waitVisible holds the join back until a scan found the network. Joining
+// blind works too, but then takes 20s and more instead of 3.
+func waitVisible(ctx context.Context, ssid string) {
+	ctx, cancel := context.WithTimeout(ctx, visibleTimeout)
+	defer cancel()
+	for ctx.Err() == nil {
+		// Refused while a scan runs, which is just as good
+		_ = exec.CommandContext(ctx, "nmcli", "device", "wifi", "rescan").Run()
+		for range 4 {
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(500 * time.Millisecond):
+			}
+			out, err := exec.CommandContext(ctx, "nmcli", "-t", "-e", "no", "-f", "SSID", "device", "wifi", "list", "--rescan", "no").Output()
+			if err == nil && slices.Contains(strings.Split(string(out), "\n"), ssid) {
+				return
+			}
+		}
+	}
+}
+
+// Disconnect leaves the camera's network and forgets its profile.
 func (m *WiFiManager) Disconnect() error {
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	return ReleaseCameraNetworks(context.Background())
+}
+
+// ReleaseCameraNetworks deletes every dropz-created profile, active or not;
+// the user's own WiFi connections must survive a sync. Deleting an active
+// profile also takes it down, and NetworkManager then rejoins the user's
+// network. Bounded by its own timeout so a hung nmcli cannot stall teardown.
+func ReleaseCameraNetworks(ctx context.Context) error {
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 
-	output, err := exec.CommandContext(ctx, "nmcli", "-t", "-f", "NAME,TYPE", "connection", "show", "--active").Output()
+	// -e no: terse mode escapes colons, and an SSID may contain some
+	output, err := exec.CommandContext(ctx, "nmcli", "-t", "-e", "no", "-f", "NAME,TYPE", "connection", "show").Output()
 	if err != nil {
-		return fmt.Errorf("failed to get active connections: %w", err)
+		return fmt.Errorf("failed to list connections: %w", err)
 	}
 
-	var firstErr error
+	var errs []error
 	for _, line := range strings.Split(string(output), "\n") {
-		// TrimSuffix, not Split: an SSID may itself contain colons
-		if !strings.HasSuffix(line, ":802-11-wireless") {
+		// CutSuffix, not Split, for the same colons
+		name, isWiFi := strings.CutSuffix(line, ":802-11-wireless")
+		if !isWiFi || !strings.HasPrefix(name, profilePrefix) {
 			continue
 		}
-		name := strings.TrimSuffix(line, ":802-11-wireless")
-		if !strings.HasPrefix(name, "dropz-") {
-			continue
-		}
-		if out, downErr := exec.CommandContext(ctx, "nmcli", "connection", "down", "id", name).CombinedOutput(); downErr != nil && firstErr == nil {
-			firstErr = fmt.Errorf("failed to disconnect from %s: %w (nmcli: %s)",
-				name, downErr, strings.TrimSpace(string(out)))
+		if out, delErr := exec.CommandContext(ctx, "nmcli", "connection", "delete", "id", name).CombinedOutput(); delErr != nil {
+			errs = append(errs, fmt.Errorf("failed to remove %s: %w (nmcli: %s)",
+				name, delErr, strings.TrimSpace(string(out))))
 		}
 	}
-	return firstErr
-}
-
-// isConnectedTo checks if currently connected to the specified SSID
-func (m *WiFiManager) isConnectedTo(ssid string) bool {
-	cmd := exec.Command("nmcli", "-t", "-f", "NAME,DEVICE,STATE", "connection", "show", "--active")
-	output, err := cmd.CombinedOutput()
-	if err != nil {
-		// Transient during association; the caller polls this in a loop
-		m.log.Debug("Failed to check active WiFi connections", "err", err, "output", strings.TrimSpace(string(output)))
-		return false
-	}
-
-	altName := fmt.Sprintf("dropz-%s", ssid)
-	lines := strings.Split(string(output), "\n")
-	for _, line := range lines {
-		parts := strings.Split(line, ":")
-		if len(parts) >= 3 && (parts[0] == ssid || parts[0] == altName) && parts[2] == "activated" {
-			return true
-		}
-	}
-	return false
+	return errors.Join(errs...)
 }

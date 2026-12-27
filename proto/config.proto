@@ -12,7 +12,7 @@ message Config {
   reserved 1;
   reserved "pair_mode_enabled";
   bool sync_enabled = 2;       // When true, system automatically syncs content from cameras
-  int32 scan_interval_seconds = 3;
+  reserved 3; // was scan_interval_seconds
   int32 connect_timeout_seconds = 4;
   
   // Sync behavior settings
@@ -38,32 +38,6 @@ message GetConfigRequest {}
 // Response with configuration
 message GetConfigResponse {
   Config config = 1;
-}
-
-// Request to update configuration
-message UpdateConfigRequest {
-  Config config = 1;
-}
-
-// Response for update configuration request
-message UpdateConfigResponse {
-  bool success = 1;
-  string message = 2;
-  Config config = 3;
-}
-
-// Request to get a specific setting
-message GetSettingRequest {
-  string setting_name = 1;
-}
-
-// Response with a specific setting value
-message GetSettingResponse {
-  oneof value {
-    bool bool_value = 1;
-    int32 int_value = 2;
-    string string_value = 3;
-  }
 }
 
 // Request to update a specific setting

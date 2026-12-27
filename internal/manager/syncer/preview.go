@@ -71,48 +71,22 @@ func transcodePreview(ctx context.Context, src, dst string) error {
 // An open session takes the request immediately; otherwise a new session
 // claims the radio like a sync does.
 func (c *Coordinator) RequestPreview(cameraID, cameraPath string) error {
-	camera, found := c.db.GetCameraByID(cameraID)
-	if !found {
-		return fmt.Errorf("%w: %s", model.ErrCameraNotFound, cameraID)
-	}
-	if !camera.Status.IsManaged || !camera.Status.IsPaired {
-		return fmt.Errorf("%w: %s", model.ErrNotManagedPaired, camera.Camera.Name)
+	camera, err := c.syncableCamera(cameraID)
+	if err != nil {
+		return err
 	}
 	if _, ok := wifi.LRVCameraPath(cameraPath); !ok {
 		return fmt.Errorf("no preview available for %s", cameraPath)
 	}
 
-	c.mutex.Lock()
-	if s, ok := c.previewSessions[cameraID]; ok {
-		select {
-		case s.requests <- cameraPath:
-		default:
-			c.mutex.Unlock()
-			return fmt.Errorf("preview queue full for %s", camera.Camera.Name)
-		}
-		c.mutex.Unlock()
-		return nil
-	}
-	if _, busy := c.activeTasks[cameraID]; busy {
-		c.mutex.Unlock()
-		return fmt.Errorf("%s is busy syncing", camera.Camera.Name)
-	}
-
-	// A local source needs no radio: transcode straight from disk.
-	config := c.db.GetConfig()
-	folder := filepath.Join(config.DestinationFolder, camera.Camera.WiFiSSID)
-	local := c.localNameFor(folder, cameraPath)
-	if src := filepath.Join(folder, local); fileExists(src) {
+	// A local source needs no radio, so it runs even next to a sync.
+	folder := filepath.Join(c.db.GetConfig().DestinationFolder, camera.Camera.WiFiSSID)
+	if src, ok := localClip(folder, cameraPath); ok {
 		taskCtx, taskCancel := context.WithCancel(c.ctx)
 		task := &SyncTask{CameraID: cameraID, CameraName: camera.Camera.Name, Cancel: taskCancel, Ctx: taskCtx}
-		c.activeTasks[cameraID] = task
+		c.mutex.Lock()
+		c.showPreview(task, "Generating preview")
 		c.mutex.Unlock()
-		_ = c.db.AddSyncQueueEntry(&model.SyncQueueEntry{
-			CameraID:         cameraID,
-			QueuedAt:         time.Now(),
-			Priority:         SyncPriorityManual,
-			CurrentOperation: "Generating preview",
-		})
 		c.notifier()
 		c.wg.Add(1)
 		go func() {
@@ -121,7 +95,6 @@ func (c *Coordinator) RequestPreview(cameraID, cameraPath string) error {
 		}()
 		return nil
 	}
-	c.mutex.Unlock()
 
 	s, err := c.ensurePreviewSession(camera)
 	if err != nil {
@@ -129,10 +102,10 @@ func (c *Coordinator) RequestPreview(cameraID, cameraPath string) error {
 	}
 	select {
 	case s.requests <- cameraPath:
+		return nil
 	default:
 		return fmt.Errorf("preview queue full for %s", camera.Camera.Name)
 	}
-	return nil
 }
 
 // ensurePreviewSession returns the camera's open preview session, or
@@ -140,13 +113,18 @@ func (c *Coordinator) RequestPreview(cameraID, cameraPath string) error {
 func (c *Coordinator) ensurePreviewSession(camera *model.CameraWithState) (*previewSession, error) {
 	cameraID := camera.Camera.ID
 	c.mutex.Lock()
+	defer c.mutex.Unlock()
 	if s, ok := c.previewSessions[cameraID]; ok {
-		c.mutex.Unlock()
 		return s, nil
 	}
 	if _, busy := c.activeTasks[cameraID]; busy {
-		c.mutex.Unlock()
 		return nil, fmt.Errorf("%s is busy syncing", camera.Camera.Name)
+	}
+	// Previews are interactive; never queue behind a long sync.
+	select {
+	case c.syncSem <- struct{}{}:
+	default:
+		return nil, errors.New("another sync is using the radio")
 	}
 	taskCtx, taskCancel := context.WithCancel(c.ctx)
 	task := &SyncTask{
@@ -160,28 +138,8 @@ func (c *Coordinator) ensurePreviewSession(camera *model.CameraWithState) (*prev
 	c.activeTasks[cameraID] = task
 	c.previewSessions[cameraID] = s
 	c.previewAttempt[cameraID] = time.Now()
-	c.mutex.Unlock()
-
-	// Previews are interactive; never queue behind a long sync.
-	select {
-	case c.syncSem <- struct{}{}:
-	default:
-		c.mutex.Lock()
-		delete(c.activeTasks, cameraID)
-		delete(c.previewSessions, cameraID)
-		c.mutex.Unlock()
-		task.Cancel()
-		return nil, fmt.Errorf("another sync is using the radio")
-	}
-
+	c.showPreview(task, "Connecting for preview")
 	_ = c.db.UpdateCameraSyncingStatusByID(cameraID, true)
-	_ = c.db.AddSyncQueueEntry(&model.SyncQueueEntry{
-		CameraID:         cameraID,
-		QueuedAt:         time.Now(),
-		Priority:         SyncPriorityManual,
-		CurrentOperation: "Connecting for preview",
-	})
-	c.notifier()
 
 	c.wg.Add(1)
 	go func() {
@@ -262,8 +220,8 @@ func (c *Coordinator) cancelPreviewSession(cameraID string) {
 // reachable and the radio is idle. Called from ProcessSyncQueue, so it
 // runs on the sync ticker and after every queue change.
 func (c *Coordinator) ensureArmedSessions() {
-	if len(c.db.GetSyncQueue()) > 0 {
-		return // radio busy or wanted; sessions yield, not compete
+	if c.syncWaiting() {
+		return // sessions yield, not compete
 	}
 	for _, cam := range c.db.GetAllCameras() {
 		if !cam.Status.PreviewEnabled || !cam.Status.IsReachable || cam.Status.IsSyncing {
@@ -291,12 +249,14 @@ func (c *Coordinator) performPreviewSession(task *SyncTask, s *previewSession) {
 	defer func() {
 		<-c.syncSem
 		c.mutex.Lock()
-		delete(c.activeTasks, task.CameraID)
-		delete(c.previewSessions, task.CameraID)
+		if c.previewSessions[task.CameraID] == s {
+			delete(c.previewSessions, task.CameraID)
+		}
 		c.mutex.Unlock()
-		_ = c.db.UpdateCameraSyncingStatusByID(task.CameraID, false)
-		_ = c.db.RemoveSyncQueueEntry(task.CameraID)
+		c.releaseTask(task)
+		c.hidePreview(task)
 		c.notifier()
+		c.Wake() // a sync may be what the session yielded to
 	}()
 
 	camera, found := c.db.GetCameraByID(task.CameraID)
@@ -304,15 +264,13 @@ func (c *Coordinator) performPreviewSession(task *SyncTask, s *previewSession) {
 		return
 	}
 	c.log.Info("Preview session started", camera.LogAttrs()...)
+	c.notifier()
 
-	syncCtx, cancel := context.WithTimeout(task.Ctx, syncOverallTimeout)
-	defer cancel()
 	run := &syncRun{
 		task:       task,
 		camera:     camera,
 		bleAddress: camera.Camera.BLEAddress,
 		config:     c.db.GetConfig(),
-		ctx:        syncCtx,
 	}
 	defer func() {
 		for i := len(run.cleanups) - 1; i >= 0; i-- {
@@ -330,11 +288,11 @@ func (c *Coordinator) performPreviewSession(task *SyncTask, s *previewSession) {
 	// Phases are left unset: a preview session is not a sync and never
 	// shows the stepper.
 	steps := []syncStep{
+		{label: "Checking the library folder", percent: 10, run: c.stepPrepareFolders},
 		{label: "Connecting via BLE", percent: 20, run: c.stepConnectBLE},
 		{label: "Waiting for camera WiFi AP", percent: 30, run: c.stepWaitAP},
 		{label: "Connecting to WiFi", percent: 40, run: c.stepConnectWiFi},
 		{label: "Waiting for GoPro API", percent: 50, run: c.stepAwaitAPI},
-		{label: "Preparing download", percent: 60, run: c.stepPrepareFolders},
 	}
 	for _, step := range steps {
 		c.updateProgress(task, step.label, step.percent)
@@ -354,12 +312,16 @@ func (c *Coordinator) performPreviewSession(task *SyncTask, s *previewSession) {
 	idle := time.Now()
 	for {
 		select {
-		case <-run.ctx.Done():
+		case <-run.task.Ctx.Done():
 			return
 		case cameraPath := <-s.requests:
 			c.fetchPreview(run, previewDir, cameraPath)
 			idle = time.Now()
 		case <-time.After(poll):
+			if run.missedKeepAlives.Load() >= 3 {
+				c.log.Info("Preview session lost its camera", "camera", task.CameraName)
+				return
+			}
 			armed := c.previewArmed(task.CameraID)
 			if !armed && time.Since(idle) > c.previewIdle {
 				c.log.Info("Preview session idle, closing", "camera", task.CameraName)
@@ -373,7 +335,7 @@ func (c *Coordinator) performPreviewSession(task *SyncTask, s *previewSession) {
 				return
 			}
 			// Hand the radio over as soon as real work is queued
-			if len(c.db.GetSyncQueue()) > 1 {
+			if c.syncWaiting() {
 				c.log.Info("Preview session yields to queued sync", "camera", task.CameraName)
 				return
 			}
@@ -392,16 +354,16 @@ func (c *Coordinator) fetchPreview(run *syncRun, previewDir, cameraPath string) 
 		c.updateProgress(run.task, "Preview failed", 100)
 		return
 	}
-	local := c.localNameFor(run.folder, cameraPath)
+	local := localNameFor(run.folder, cameraPath)
 	raw := rawLRVPath(run.folder, local)
-	if err := run.wifi.DownloadLRV(run.ctx, cameraPath, raw); err != nil {
+	if err := run.wifi.DownloadLRV(run.task.Ctx, cameraPath, raw); err != nil {
 		c.log.Warn("Preview fetch failed", "camera", run.task.CameraName, "path", cameraPath, "err", err)
 		c.updateProgress(run.task, "Preview failed", 100)
 		return
 	}
 	c.updateProgress(run.task, "Converting preview", 90)
 	out := PreviewPath(run.folder, local)
-	err := c.transcode(run.ctx, raw, out)
+	err := c.transcode(run.task.Ctx, raw, out)
 	_ = os.Remove(raw)
 	if err != nil {
 		c.log.Warn("Preview transcode failed", "camera", run.task.CameraName, "path", cameraPath, "err", err)
@@ -415,10 +377,8 @@ func (c *Coordinator) fetchPreview(run *syncRun, previewDir, cameraPath string) 
 // performLocalPreview transcodes an already-downloaded clip; no radio.
 func (c *Coordinator) performLocalPreview(task *SyncTask, src string) {
 	defer func() {
-		c.mutex.Lock()
-		delete(c.activeTasks, task.CameraID)
-		c.mutex.Unlock()
-		_ = c.db.RemoveSyncQueueEntry(task.CameraID)
+		task.Cancel()
+		c.hidePreview(task)
 		c.notifier()
 	}()
 
@@ -499,20 +459,24 @@ type previewGen struct {
 
 // localNameFor resolves a camera path to its local media name via the
 // cached catalog, falling back to the bare file name.
-func (c *Coordinator) localNameFor(folder, cameraPath string) string {
-	name := filepath.Base(cameraPath)
-	items, _, err := ReadCatalog(folder)
-	if err != nil {
-		return name
-	}
-	counts := make(map[string]int, len(items))
-	for _, it := range items {
-		counts[it.Name]++
-	}
-	for _, it := range items {
-		if it.CameraPath == cameraPath {
-			return wifi.LocalMediaName(it.CameraPath, it.Name, counts[it.Name] > 1)
+func localNameFor(folder, cameraPath string) string {
+	files, _, err := readMediaList(folder)
+	if err == nil {
+		if name := wifi.LocalNames(folder, files)[cameraPath]; name != "" {
+			return name
 		}
 	}
-	return name
+	return filepath.Base(cameraPath)
+}
+
+// localClip returns the downloaded copy of a camera file.
+func localClip(folder, cameraPath string) (string, bool) {
+	path := filepath.Join(folder, localNameFor(folder, cameraPath))
+	files, _, _ := readMediaList(folder)
+	for _, f := range files {
+		if f.CameraPath == cameraPath {
+			return path, wifi.HasClip(path, f)
+		}
+	}
+	return path, fileExists(path)
 }

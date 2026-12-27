@@ -14,14 +14,36 @@
     emptyText = 'Nothing matches this filter.',
   } = $props();
 
+  // Cards are added while scrolling: thousands at once take seconds
+  const PAGE = 200;
+  let limit = $state(PAGE);
+
   let groups = $derived(groupItems(items, sortBy));
+  let rendered = $derived.by(() => {
+    const out = [];
+    let left = limit;
+    for (const g of groups) {
+      if (left <= 0) break;
+      out.push(g.items.length > left ? { ...g, items: g.items.slice(0, left) } : g);
+      left -= g.items.length;
+    }
+    return out;
+  });
+
+  function moreWhenVisible(node) {
+    const observer = new IntersectionObserver(
+      (entries) => { if (entries.some(e => e.isIntersecting)) limit += PAGE; },
+      { rootMargin: '600px' });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }
 </script>
 
 {#if items.length === 0}
   <div class="empty-state"><p>{emptyText}</p></div>
 {:else}
   <div class="groups">
-    {#each groups as group (group.key)}
+    {#each rendered as group (group.key)}
       <div class="group">
         {#if group.label}
           <div class="group-head">
@@ -37,6 +59,10 @@
         </div>
       </div>
     {/each}
+    <!-- Keyed: an observer only reports changes, and the end can stay in view -->
+    {#key limit}
+      {#if limit < items.length}<div {@attach moreWhenVisible}></div>{/if}
+    {/key}
   </div>
 {/if}
 

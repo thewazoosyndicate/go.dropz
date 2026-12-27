@@ -19,6 +19,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -310,6 +311,9 @@ func runValidate(adapter *bluetooth.Adapter, fragment string, doSleep, doWifi, d
 	}
 
 	manager := ble.NewManager(adapter, probeLog)
+	if err := manager.Enable(); err != nil {
+		fatal("enable Bluetooth adapter: %v", err)
+	}
 	defer func() { _ = manager.Stop() }()
 
 	// Connect exercises the spec's readiness gate (hardware info poll),
@@ -333,10 +337,10 @@ func runValidate(adapter *bluetooth.Adapter, fragment string, doSleep, doWifi, d
 		r.bad("hardware info", err.Error())
 	} else {
 		r.ok("hardware info", fmt.Sprintf("%s model=%d fw=%s serial=%s", hw.ModelName, hw.ModelNumber, hw.FirmwareVersion, hw.SerialNumber))
-		switch {
-		case adv.SerialNumber == "":
+		switch adv.SerialNumber {
+		case "":
 			r.note("serial cross-check", "skipped: advertisement serial not assembled")
-		case adv.SerialNumber == hw.SerialNumber:
+		case hw.SerialNumber:
 			r.ok("serial cross-check", "advertisement serial matches GATT serial: identity fix proven")
 		default:
 			r.bad("serial cross-check", fmt.Sprintf("adv %q != gatt %q", adv.SerialNumber, hw.SerialNumber))
@@ -573,6 +577,9 @@ func runPair(adapter *bluetooth.Adapter, fragment string, noFinish, noBond bool)
 	}
 
 	manager := ble.NewManager(adapter, probeLog)
+	if err := manager.Enable(); err != nil {
+		fatal("enable Bluetooth adapter: %v", err)
+	}
 	defer func() { _ = manager.Stop() }()
 	manager.SetSkipPairingFinish(noFinish)
 	manager.SetSkipBond(noBond)
@@ -620,6 +627,9 @@ func runStatus(adapter *bluetooth.Adapter, fragment string, idArgs []string) int
 	addr := result.Address.String()
 
 	manager := ble.NewManager(adapter, probeLog)
+	if err := manager.Enable(); err != nil {
+		fatal("enable Bluetooth adapter: %v", err)
+	}
 	defer func() { _ = manager.Stop() }()
 	if err := manager.ConnectForStatusCheck(addr); err != nil {
 		r.bad("connect", err.Error())
@@ -660,6 +670,9 @@ func runSettings(adapter *bluetooth.Adapter, fragment string) int {
 	r.ok("discovery", fmt.Sprintf("%s (%s)", result.LocalName(), addr))
 
 	manager := ble.NewManager(adapter, probeLog)
+	if err := manager.Enable(); err != nil {
+		fatal("enable Bluetooth adapter: %v", err)
+	}
 	defer func() { _ = manager.Stop() }()
 
 	if err := manager.ConnectForStatusCheck(addr); err != nil {
@@ -677,7 +690,7 @@ func runSettings(adapter *bluetooth.Adapter, fragment string) int {
 	}
 	r.ok("values (bare 0x12)", fmt.Sprintf("%d settings in %v", len(values), time.Since(start).Round(time.Millisecond)))
 
-	var ids []byte
+	var ids []uint16
 	for id := range values {
 		if _, known := ble.SettingDefs[id]; known {
 			ids = append(ids, id)
@@ -687,29 +700,44 @@ func runSettings(adapter *bluetooth.Adapter, fragment string) int {
 
 	start = time.Now()
 	totalOptions := 0
+	single := make(map[uint16][]int64)
 	var failures []string
 	for _, id := range ids {
-		caps, capErr := manager.GetSettingCapabilities(addr, []byte{id})
+		caps, capErr := manager.GetSettingCapabilities(addr, []uint16{id})
 		if capErr != nil {
 			failures = append(failures, fmt.Sprintf("%d: %v", id, capErr))
 			continue
 		}
+		single[id] = caps[id]
 		totalOptions += len(caps[id])
 	}
 	detail := fmt.Sprintf("%d settings, %d options total in %v", len(ids)-len(failures), totalOptions, time.Since(start).Round(time.Millisecond))
 	if len(failures) > 0 {
-		r.bad("capabilities (per setting)", detail+"; failed: "+strings.Join(failures, "; "))
+		r.bad("capabilities (one by one)", detail+"; failed: "+strings.Join(failures, "; "))
 	} else {
-		r.ok("capabilities (per setting)", detail)
+		r.ok("capabilities (one by one)", detail)
 	}
 
-	// Data point for the conformance record, not part of the app flow.
+	// What the app uses; it must not hide an option the slow way finds
 	start = time.Now()
-	if bare, err := manager.GetSettingCapabilities(addr, nil); err != nil {
-		r.note("bare 0x32 (unused by app)", fmt.Sprintf("no usable answer: %v", err))
-	} else {
-		r.note("bare 0x32 (unused by app)", fmt.Sprintf("answered: %d settings in %v", len(bare), time.Since(start).Round(time.Millisecond)))
+	bulk, err := manager.GetSettingCapabilities(addr, nil)
+	if err != nil {
+		r.bad("capabilities (all at once)", err.Error())
+		return r.summary()
 	}
-
+	elapsed := time.Since(start).Round(time.Millisecond)
+	var differ []string
+	for id, options := range single {
+		slices.Sort(options)
+		slices.Sort(bulk[id])
+		if !slices.Equal(options, bulk[id]) {
+			differ = append(differ, fmt.Sprintf("%d: %v not %v", id, bulk[id], options))
+		}
+	}
+	if len(differ) > 0 {
+		r.bad("capabilities (all at once)", "differs: "+strings.Join(differ, "; "))
+	} else {
+		r.ok("capabilities (all at once)", fmt.Sprintf("same answers in %v", elapsed))
+	}
 	return r.summary()
 }

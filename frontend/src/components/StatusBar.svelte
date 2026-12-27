@@ -1,5 +1,5 @@
 <script>
-  import { getServiceRunning, isAnyReconnecting } from '../lib/stores/connection.svelte.js';
+  import { getServiceRunning, isAnyReconnecting, getBluetoothProblem, getBackendProblem } from '../lib/stores/connection.svelte.js';
   import { getNearbyCount, getManagedDevices, findDeviceById, displayName } from '../lib/stores/devices.svelte.js';
   import { getSyncQueue, getActiveSyncEntry } from '../lib/stores/sync.svelte.js';
   import { toggleTheme, getTheme, setSettingsOpen, openActivity } from '../lib/stores/ui.svelte.js';
@@ -8,6 +8,7 @@
 
   let discoveredCount = $derived(getNearbyCount());
   let managedCount = $derived(Object.keys(getManagedDevices()).length);
+  let inRangeCount = $derived(Object.values(getManagedDevices()).filter(d => d.isReachable).length);
   let running = $derived(getServiceRunning());
   let reconnecting = $derived(isAnyReconnecting());
   let isDark = $derived(getTheme() === 'dark');
@@ -15,20 +16,21 @@
   // Healthy is the permanent state and says nothing; only the
   // exceptions (backend gone, streams reconnecting) earn chrome.
   let problem = $derived(
-    !running ? { cls: 'stopped', label: 'Backend stopped' } :
-    reconnecting ? { cls: 'reconnecting', label: 'Reconnecting...' } : null
+    !running ? { cls: 'stopped', label: getBackendProblem() || 'Backend stopped' } :
+    reconnecting ? { cls: 'reconnecting', label: 'Reconnecting...' } :
+    getBluetoothProblem() ? { cls: 'stopped', label: getBluetoothProblem() } : null
   );
 
   let active = $derived(getActiveSyncEntry());
   let activeDevice = $derived(active ? findDeviceById(active.cameraId) : null);
-  let waitingCount = $derived(getSyncQueue().length - (active ? 1 : 0));
+  let waitingCount = $derived(getSyncQueue().filter(e => !e.startedAt).length);
 
   // The radio is a single slot; the pill says who holds it and how far along.
   let activity = $derived.by(() => {
     if (!active) return null;
     const name = displayName(activeDevice);
     const op = active.currentOperation || '';
-    if (op.includes('preview') || op.startsWith('Preview') || op.startsWith('Fetching') || op.startsWith('Converting')) {
+    if (active.preview) {
       return { kind: 'preview', name, detail: 'camera link open', fraction: 0 };
     }
     if (active.fileCount > 0) {
@@ -52,7 +54,7 @@
     if (fresh > 0) return { icon: 'fa-video', cls: 'fresh', label: `${fresh} new on camera` };
     const latest = managed.map(d => d.lastSynced).filter(Boolean).sort((a, b) => b - a)[0];
     const ago = formatTimeAgo(latest);
-    return { icon: 'fa-check', cls: 'ok', label: ago ? `Everything synced · ${ago}` : 'Ready' };
+    return { icon: 'fa-check', cls: 'ok', label: ago ? `Up to date · ${ago}` : 'Ready' };
   });
 </script>
 
@@ -60,7 +62,7 @@
   <div class="status-left">
     <img src="imgs/logo.svg" alt="Dropz" class="logo" />
     <span class="summary">
-      {managedCount} managed &middot; {discoveredCount} nearby
+      {managedCount > 0 ? `${inRangeCount} of ${managedCount} in range` : 'No camera added yet'}{#if discoveredCount > 0}&nbsp;&middot; {discoveredCount} new nearby{/if}
     </span>
   </div>
   <div class="status-right">

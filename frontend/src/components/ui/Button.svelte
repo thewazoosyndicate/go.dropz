@@ -17,9 +17,7 @@
 
 <button
   {type}
-  class="btn btn-{variant} size-{size}"
-  class:grow
-  class:icon-only={!children}
+  class={[`btn btn-${variant} size-${size}`, { grow, 'icon-only': !children }]}
   {title}
   aria-label={ariaLabel || title || undefined}
   {disabled}

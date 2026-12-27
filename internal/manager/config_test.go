@@ -14,8 +14,8 @@ func TestUpdateSettingValidation(t *testing.T) {
 	}{
 		{"sync_enabled", true, false},
 		{"sync_enabled", "yes", true},
-		{"scan_interval_seconds", int32(30), false},
-		{"scan_interval_seconds", int32(2), true}, // below min 5
+		{"connect_timeout_seconds", int32(30), false},
+		{"connect_timeout_seconds", int32(5), true}, // below min 30
 		{"connect_timeout_seconds", int32(301), true},
 		{"connect_timeout_seconds", int32(120), false},
 		{"days_threshold", int32(0), true},
@@ -45,11 +45,6 @@ func TestUpdateSettingPersists(t *testing.T) {
 	if got := m.GetConfig().DaysThreshold; got != 14 {
 		t.Errorf("DaysThreshold = %d, want 14", got)
 	}
-
-	v, err := m.GetSetting("days_threshold")
-	if err != nil || v.(int32) != 14 {
-		t.Errorf("GetSetting = %v, %v", v, err)
-	}
 }
 
 func TestResetSetting(t *testing.T) {
@@ -77,12 +72,5 @@ func TestResetSetting(t *testing.T) {
 	}
 	if cfg.DaysThreshold != defaults.DaysThreshold || cfg.SyncEnabled != defaults.SyncEnabled {
 		t.Errorf("reset all incomplete: %+v", cfg)
-	}
-}
-
-func TestGetSettingUnknown(t *testing.T) {
-	m := newTestManager(t)
-	if _, err := m.GetSetting("bogus"); err == nil {
-		t.Error("GetSetting must reject unknown names")
 	}
 }

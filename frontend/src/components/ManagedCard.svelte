@@ -3,6 +3,7 @@
   import { getSyncEntryForCamera, getQueuePosition, getActiveSyncEntry } from '../lib/stores/sync.svelte.js';
   import { getGroups } from '../lib/stores/groups.svelte.js';
   import { displayName, factoryName, findDeviceById } from '../lib/stores/devices.svelte.js';
+  import { getAppConfig } from '../lib/stores/config.svelte.js';
   import { openCameraSettings, openLibrary, openActivity, addToast } from '../lib/stores/ui.svelte.js';
   import { formatBytes, formatRate, formatEta, formatTimeAgo, plural } from '../lib/format.js';
   import Button from './ui/Button.svelte';
@@ -17,19 +18,26 @@
   let factory = $derived(factoryName(device));
   let subtitle = $derived([device.model, factory !== name ? factory : ''].filter(Boolean).join(' · '));
 
+  // A sync only takes clips from this window; the card must not claim more
+  let days = $derived(getAppConfig()?.daysThreshold || 1);
+  let windowText = $derived(days === 1 ? 'the last 24 hours' : `the last ${days} days`);
+
+  let groupPaused = $derived(getGroups().some(g => g.id === device.groupId && g.syncPaused));
+  let autoSync = $derived(!!getAppConfig()?.syncEnabled && !groupPaused);
+  let manualReason = $derived(groupPaused ? 'Its group is paused' : 'Automatic sync is off');
+  let checksOnReturn = $derived(!!getAppConfig()?.checkOnReturn && !groupPaused);
+
   let syncEntry = $derived(getSyncEntryForCamera(device.id));
   let inQueue = $derived(!!syncEntry);
-  let queuePosition = $derived(inQueue && !device.isSyncing ? getQueuePosition(device.id) : 0);
-  let activeName = $derived.by(() => {
-    const active = getActiveSyncEntry();
-    return active ? displayName(findDeviceById(active.cameraId)) : '';
-  });
+  let queuePosition = $derived(inQueue ? getQueuePosition(device.id) : 0);
+  let active = $derived(getActiveSyncEntry());
+  let activeName = $derived(active ? displayName(findDeviceById(active.cameraId)) : '');
 
   // One state at a time, most urgent first
   let state = $derived.by(() => {
     if (!device.isReachable) return 'away';
     if (device.isPairing) return 'pairing';
-    if (device.isSyncing && syncEntry) return 'syncing';
+    if (syncEntry?.startedAt) return 'syncing';
     if (inQueue) return 'queued';
     if (device.lastSyncError) return 'failed';
     if (device.newMediaCount > 0) return 'new';
@@ -133,9 +141,9 @@
     { label: 'Camera settings', icon: 'fa-sliders-h', onclick: handleSettings, disabled: device.isSyncing || !device.isReachable },
     { label: 'Show activity', icon: 'fa-wave-square', onclick: () => openActivity(device.id) },
     { label: 'Unmanage', icon: 'fa-link-slash', danger: true, confirm: true,
-      onclick: () => toggleDeviceManaged(device.macAddress, false) },
+      onclick: () => toggleDeviceManaged(device.id, false) },
     { label: 'Forget pairing', icon: 'fa-eraser', danger: true, confirm: true,
-      onclick: () => forgetDevice(device.macAddress) },
+      onclick: () => forgetDevice(device.id) },
   ]);
 
   function handleSettings() {
@@ -169,7 +177,7 @@
     <div class="info-row">
       <div class="signal-bars" title="Signal">
         {#each [1, 2, 3, 4] as level}
-          <div class="bar" class:filled={level <= signalStrength && device.isReachable}
+          <div class={['bar', { filled: level <= signalStrength && device.isReachable }]}
                style:--bar-color={signalColor}></div>
         {/each}
       </div>
@@ -210,7 +218,7 @@
         <div class="headline"><i class="fas fa-clock" aria-hidden="true"></i> {queuePosition === 1 ? 'Next in line' : `In line, #${queuePosition}`}</div>
         <span class="detail">
           {#if device.newMediaCount > 0}{plural(device.newMediaCount, 'new clip')}. {/if}
-          {#if activeName}Starts after {activeName}.{:else}Starts when the radio is free.{/if}
+          {#if active?.cameraId === device.id}Starts as its preview link closes.{:else if activeName}Starts after {activeName}.{:else}Starts when the radio is free.{/if}
         </span>
       </div>
     {:else if state === 'failed'}
@@ -218,12 +226,15 @@
         <div class="headline">
           <i class="fas fa-triangle-exclamation" aria-hidden="true"></i> {device.lastSyncError}
         </div>
-        <span class="detail">Press Retry now, or wait for the next new clip.</span>
+        <span class="detail">{autoSync ? 'Dropz tries again on its own. Press Retry now to skip the wait.' : 'Press Retry now to try again.'}</span>
       </div>
     {:else if state === 'new'}
       <div class="block info">
-        <div class="headline"><i class="fas fa-video" aria-hidden="true"></i> {plural(device.newMediaCount, 'new clip')} on the camera</div>
-        <span class="detail">Syncs on its own once the camera is idle.</span>
+        <div class="headline"><i class="fas fa-video" aria-hidden="true"></i> {device.lastSynced ? `${plural(device.newMediaCount, 'new clip')} on the camera` : `${plural(device.newMediaCount, 'file')} on the camera, never synced`}</div>
+        <span class="detail">
+          {autoSync ? 'Syncs on its own once the camera is idle.' : `${manualReason}, press Sync now.`}
+          {#if !device.lastSynced}Takes {windowText}.{/if}
+        </span>
       </div>
     {:else if state === 'away'}
       <div class="block idle">
@@ -237,7 +248,7 @@
           {/if}
         </div>
         <span class="detail">
-          {#if device.lastSyncError}{device.lastSyncError}. {/if}Checks for new clips when it returns.
+          {#if device.lastSyncError}{device.lastSyncError}. {/if}{#if checksOnReturn}Checks for new clips when it returns.{/if}
         </span>
       </div>
     {:else if state === 'pairing'}
@@ -247,25 +258,25 @@
       </div>
     {:else}
       <div class="block ok">
-        <div class="headline"><i class="fas fa-check" aria-hidden="true"></i> Everything in your library</div>
-        <span class="detail">{lastSyncedText ? `Last sync ${lastSyncedText}.` : 'Not synced yet.'}</span>
+        <div class="headline"><i class="fas fa-check" aria-hidden="true"></i> No new clips to sync</div>
+        <span class="detail">{lastSyncedText ? `Last sync ${lastSyncedText}. A sync takes clips from ${windowText}.` : 'Not synced yet.'}</span>
       </div>
     {/if}
   </div>
 
   <div class="card-actions">
     {#if state === 'syncing'}
-      <Button variant="danger-outline" grow onclick={() => cancelSync(device.macAddress)}>Cancel</Button>
+      <Button variant="danger-outline" grow onclick={() => cancelSync(device.id)}>Cancel</Button>
       <Button icon="fa-wave-square" grow onclick={() => openActivity(device.id)}>Details</Button>
     {:else if state === 'queued'}
-      <Button grow onclick={() => cancelSync(device.macAddress)}>Remove from queue</Button>
+      <Button grow onclick={() => cancelSync(device.id)}>Remove from queue</Button>
       <Button icon="fa-photo-film" title="Browse media" onclick={() => openLibrary(device.id)} disabled={!device.id} />
       <Button icon="fa-sliders-h" title="Camera settings" onclick={handleSettings} />
     {:else if state === 'failed'}
-      <Button variant="primary" icon="fa-rotate" grow onclick={() => addToSyncQueue(device.macAddress)}>Retry now</Button>
+      <Button variant="primary" icon="fa-rotate" grow onclick={() => addToSyncQueue(device.id)}>Retry now</Button>
       <Button grow onclick={() => openActivity(device.id)}>What happened</Button>
     {:else if state === 'new'}
-      <Button variant="success" grow onclick={() => addToSyncQueue(device.macAddress)}>Sync now</Button>
+      <Button variant="success" grow onclick={() => addToSyncQueue(device.id)}>Sync now</Button>
       <Button icon="fa-photo-film" title="Browse media" onclick={() => openLibrary(device.id)} disabled={!device.id} />
       <Button icon="fa-sliders-h" title="Camera settings" onclick={handleSettings} />
     {:else if state === 'away'}
@@ -274,7 +285,7 @@
     {:else if state === 'pairing'}
       <Button grow disabled>Pairing...</Button>
     {:else}
-      <Button grow onclick={() => addToSyncQueue(device.macAddress)}>Check now</Button>
+      <Button grow onclick={() => addToSyncQueue(device.id)}>Check now</Button>
       <Button icon="fa-photo-film" title="Browse media" onclick={() => openLibrary(device.id)} disabled={!device.id} />
       <Button icon="fa-sliders-h" title="Camera settings" onclick={handleSettings} />
     {/if}

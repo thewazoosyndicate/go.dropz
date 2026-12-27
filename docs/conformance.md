@@ -23,7 +23,7 @@ real-capture test vector. When SDKs disagree, the spec + Kotlin vector win.
 | Re-subscribe on each connect | yes (no caching assumed) | required | conform |
 | Adv manufacturer data (pairing flag, new-media flag, model id, serial) | parsed; drives identity, auto-pair, status checks | available | fixed 2026-08-23: bit masks were MSB-first (copied from the buggy Python SDK parser); now LSB-first per spec (processor 0x01, wifi 0x02, pairing 0x04, new media 0x10) |
 | Serial from advertisement | assembled: model prefix + schema v2 id_hash or v3 chars 4-5 + service data tail (4 or 8 chars) | serial is split across manuf + service data; first 4 chars never broadcast | fixed 2026-08-23: previously expected 8+ chars directly after the AP MAC, which never matches; partial serials are never stored |
-| Fragment accumulation | one collector per notify characteristic | accumulate per source UUID | fixed 2026-08-23: was one collector per device; a push during a fragmented response corrupted both |
+| Fragment accumulation | one collector per notify characteristic, values taken in arrival order | accumulate per source UUID | fixed 2026-12-27: the Linux driver shuffled the packets of long answers, see `internal/ble/notify_linux.go` |
 
 ## Pairing
 
@@ -48,9 +48,9 @@ real-capture test vector. When SDKs disagree, the spec + Kotlin vector win.
 
 | Item | Ours | Spec | Verdict |
 |---|---|---|---|
-| Sleep | 0x05, no params | SLEEP 0x05 | conform |
-| Set Date Time fallback | 0x0D, 7-byte payload | SET_DATE_TIME | conform |
-| Set Local Date Time | 0x0F, 10-byte payload (date+utc offset+dst) | SET_DATE_TIME_DST | conform |
+| Sleep | 0x05, no params; LIT HERO gets AP off instead | SLEEP 0x05, not on LIT HERO | conform |
+| Set Date Time | 0x0D, 7-byte payload, on HERO9/10 and as fallback | SET_DATE_TIME, not on LIT HERO | conform |
+| Set Local Date Time | 0x0F, 10-byte payload (date+utc offset+dst) | SET_DATE_TIME_DST, not on HERO9/10 | conform |
 | AP control | 0x17, param 1 byte | SET_WIFI 0x17 | conform; mode 2 "bounce" is in spec ("disable then enable") and now used for AP recovery |
 | WiFi AP readiness | poll status 69 up to 10s before joining; bounce AP on timeout | spec: wait for AP Mode (69) == 1 before connecting | conform (implemented 2026-08-23; replaced a blind 2s sleep) |
 | Get Hardware Info | 0x3C, length-prefixed field parse | GET_HW_INFO | conform |
@@ -76,9 +76,10 @@ real-capture test vector. When SDKs disagree, the spec + Kotlin vector win.
 
 | Item | Ours | Spec | Verdict |
 |---|---|---|---|
-| Get setting values | bare 0x12 (empty = all) | GET_SETTING_VAL, "empty array queries all" | conform; works on HERO11 (267B response) |
-| Get setting capabilities | 0x32 with one setting ID per query | GET_CAPABILITIES_VAL | deviation from bare form kept: the spec allows empty = all, but no reference implementation sends it (Python SDK queries per setting) and a HERO11 never finishes answering it. Per-setting matches upstream practice |
+| Get setting values | bare 0x12 (empty = all) | GET_SETTING_VAL, "empty array queries all" | conform; HERO11: 85 settings in 0.2s |
+| Get setting capabilities | bare 0x32, one ID per query as fallback | GET_CAPABILITIES_VAL, empty = all | conform since 2026-12-27; HERO11 gives the same 30 settings and 71 options in 0.25s instead of 3s. The old "never finishes" was our shuffled packets |
 | Set setting | TLV [id][len][value] on GP-0074 | Change Setting | conform; status 2 = option invalid in current state |
+| 2-byte IDs (Mission 1) | 0x15/0x16/0x55/0x56 and setting write FF [id16], when 0xF5/0x6C reports supports_2byte_ids | same | conform by the spec, no camera to test |
 | Per-model gating | camera-reported capabilities only | capabilities depend on model and state | conform by construction: no static model tables |
 
 ## State management
@@ -100,8 +101,8 @@ real-capture test vector. When SDKs disagree, the spec + Kotlin vector win.
 | Media list parse | n/cre/mod/s + group fields | same schema | conform |
 | Grouped media (burst, time lapse) | members expanded from b..l skipping m; "s" treated as count, not bytes | grouped entries list only the first member; s is the member count | fixed 2026-08-23: previously only the first member downloaded and s misread as bytes |
 | Turbo transfer | enabled for the download window, disabled after (best effort) | recommended only during media offload | conform (implemented 2026-08-23) |
-| File types | .mp4/.jpg only | .360, LRV/THM also exist | deviation kept: by design, primary media only |
-| cre epoch seconds | time.Unix(cre, 0) | epoch seconds | conform |
+| File types | everything the camera lists, plus the .GPR of a photo flagged raw | .360, .36P, RAW exist; LRV/THM are never listed | conform |
+| cre epoch seconds | camera wall clock | "seconds since epoch" | deviation: a HERO11 counts its local time as UTC (measured 2026-12-27) |
 
 ## Enhancements not implemented (deliberate)
 
@@ -117,12 +118,14 @@ real-capture test vector. When SDKs disagree, the spec + Kotlin vector win.
 
 ## Known model gaps (documented, not coded)
 
-- LIT HERO (model 70): Sleep 0x05 and Set Date Time 0x0D are not listed as
-  supported. Our Sleep on disconnect will fail harmlessly there.
 - Cameras advertise for only 8 hours after sleep; beyond that they need a
   button press. Fleet reachability windows must assume this.
-- 2-byte setting/status IDs (Mission 1 family) are not implemented; gate on
-  Get Camera Capabilities if those models ever matter.
+- Only a HERO11 has been on the bench since these model paths were written.
+  HERO9/10, MAX 2, LIT HERO and Mission 1 follow the spec alone.
+- Group photos (burst, time lapse) have no size in the list and are told apart
+  by capture time. Changing the computer's time zone between two syncs of the
+  same day downloads them again beside the first copy.
+- 360 clips are downloaded and previewed, not trimmed.
 
 ## Hardware validation
 
@@ -196,3 +199,25 @@ Validated so far:
   client, Sleep on disconnect, HERO13+ paths. Known accepted limits:
   isTransientBLEError always false on darwin (no status-check retry);
   CI dmg is arm64 only while the Go binary is universal.
+- 2026-12-27, HERO11 Black, Linux: real app backend on a copy of the data.
+  Settings: open 5.5s, then 0.5s to refresh and 0.55s to apply; the link stays
+  up 45s between actions. Before: 9 to 12s each time.
+  Sync of two clips (32 MB): 18 to 20s from click to done.
+  Joining before a scan has seen the network took 21s and more, after 4 to 7s.
+  Also seen: manual sync with automatic sync off, sync right after a settings
+  change, settings on an absent camera (5s, clear message).
+- 2026-12-27, macOS: WiFi rewritten from documentation, not run on a Mac.
+  Joined means an address in 10.5.5.0/24: macOS 15 and later no longer name
+  the network without the location permission, and `networksetup` exits 0 on
+  failure. First connect may need the Local Network permission.
+- 2026-12-27, HERO11 Black, same MT7925 host, kernel 7.3.6: the driver bug is
+  gone, the first join after another network runs at full rate.
+  Download speed on 5 GHz, signal -52 to -61 dBm, 6s samples, MB/s:
+  1 stream 19.5 to 21.5, 2 streams 19.9 to 21.4, 4 streams 19.4 and 20.6,
+  turbo with 1 stream 17.8 and 16.1, turbo with 4 streams 15.1 and 14.0,
+  BLE dropped 16.6 to 21.5.
+  On 2.4 GHz (setting 178): 5.7 to 5.8, whatever the number of streams.
+  The link runs at 433 Mbit/s, twice what arrives: the camera is the limit.
+  So: 5 GHz, one stream, turbo off, BLE held. That is what Dropz does.
+- 2026-12-27, HERO11 Black, Linux: quit during the WiFi join takes 1s, leaves
+  no profile behind, and the sync starts again at the next launch.

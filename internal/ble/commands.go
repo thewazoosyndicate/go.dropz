@@ -5,50 +5,43 @@ import (
 	"strings"
 )
 
-// QueryStatuses queries multiple status IDs in a single BLE request and returns parsed TLV results.
+// QueryStatuses returns the raw values of the given statuses. The camera may
+// leave some out.
 func (m *Manager) QueryStatuses(macAddress string, statusIDs []byte) (map[byte][]byte, error) {
-	response, err := m.sendQuery(macAddress, QueryGetStatus, statusIDs)
-	if err != nil {
-		return nil, err
-	}
-	return parseTLVPairs(response.Data), nil
+	return m.queryStatuses(macAddress, queryGetStatus, statusIDs)
 }
 
 // GetWifiCredentials retrieves WiFi SSID and password from the device
 func (m *Manager) GetWifiCredentials(macAddress string) (string, string, error) {
+	ssid, err := m.readText(macAddress, CharWifiSSID)
+	if err != nil {
+		return "", "", err
+	}
+	password, err := m.readText(macAddress, CharWifiPassword)
+	if err != nil {
+		return "", "", err
+	}
+	return ssid, password, nil
+}
+
+func (m *Manager) readText(macAddress, charUUID string) (string, error) {
 	c := m.getConn(macAddress)
 	if c == nil {
-		return "", "", fmt.Errorf("device not connected: %s", macAddress)
+		return "", fmt.Errorf("device not connected: %s", macAddress)
 	}
-
 	m.mutex.RLock()
-	ssidChar, ssidOK := c.chars[CharWifiSSID]
-	passChar, passOK := c.chars[CharWifiPassword]
+	char, ok := c.chars[charUUID]
 	m.mutex.RUnlock()
-
-	if !ssidOK {
-		return "", "", fmt.Errorf("WiFi SSID characteristic not found")
+	if !ok {
+		return "", fmt.Errorf("%s characteristic not found", GetCharacteristicName(charUUID))
 	}
-
-	ssidData := make([]byte, 32)
-	n, err := ssidChar.Read(ssidData)
+	// The driver fails a read that does not fit
+	data := make([]byte, 512)
+	n, err := char.Read(data)
 	if err != nil {
-		return "", "", fmt.Errorf("failed to read SSID: %w", err)
+		return "", fmt.Errorf("failed to read %s: %w", GetCharacteristicName(charUUID), err)
 	}
-	ssid := strings.TrimSpace(string(ssidData[:n]))
-
-	if !passOK {
-		return "", "", fmt.Errorf("WiFi password characteristic not found")
-	}
-
-	passData := make([]byte, 64)
-	n, err = passChar.Read(passData)
-	if err != nil {
-		return "", "", fmt.Errorf("failed to read password: %w", err)
-	}
-	password := strings.TrimSpace(string(passData[:n]))
-
-	return ssid, password, nil
+	return strings.Trim(string(data[:n]), "\x00 \t\r\n"), nil
 }
 
 // GetBatteryLevel queries the battery level from the device
@@ -65,15 +58,14 @@ func (m *Manager) GetBatteryLevel(macAddress string) (int, error) {
 
 // KeepAlive sends a keep-alive to prevent the camera from auto-sleeping.
 // Per OpenGoPro this is the LED setting (91) set to 66, written to the
-// Settings characteristic; it was previously sent to the Command
-// characteristic, which cameras reject.
+// Settings characteristic; cameras reject it on the Command one.
 func (m *Manager) KeepAlive(macAddress string) error {
-	resp, err := m.sendSetting(macAddress, SettingKeepAlive, []byte{0x01, KeepAliveValue})
+	status, err := m.writeSetting(macAddress, SettingKeepAlive, []byte{KeepAliveValue})
 	if err != nil {
 		return err
 	}
-	if resp.Status != 0 {
-		return fmt.Errorf("keep-alive returned status %d", resp.Status)
+	if status != 0 {
+		return fmt.Errorf("keep-alive returned status %d", status)
 	}
 	return nil
 }
@@ -116,26 +108,20 @@ func (m *Manager) SendPairingFinish(macAddress string) error {
 	return nil
 }
 
-// RegisterStatusUpdates subscribes to push notifications for the given status IDs.
-// The camera will send async 0x93 notifications whenever these statuses change.
+// RegisterStatusUpdates subscribes to pushes for the given statuses and
+// delivers their current values.
 func (m *Manager) RegisterStatusUpdates(macAddress string, statusIDs []byte) error {
-	response, err := m.sendQuery(macAddress, QueryRegisterStatusUpdates, statusIDs)
+	statuses, err := m.queryStatuses(macAddress, queryRegisterStatus, statusIDs)
 	if err != nil {
 		return fmt.Errorf("failed to register status updates: %w", err)
 	}
-	if response.Status != 0x00 {
-		return fmt.Errorf("register status updates failed: status=0x%02X", response.Status)
-	}
-
-	// Dispatch current values to the callback
 	m.mutex.RLock()
 	cb := m.statusCallback
 	m.mutex.RUnlock()
 	if cb != nil {
-		for id, value := range parseTLVPairs(response.Data) {
+		for id, value := range statuses {
 			cb(macAddress, id, value)
 		}
 	}
-
 	return nil
 }

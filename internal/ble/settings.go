@@ -1,35 +1,12 @@
 package ble
 
 import (
+	"errors"
 	"fmt"
 )
 
-// Query IDs for settings (OpenGoPro query table).
-const (
-	QueryGetSettings            = 0x12
-	QueryGetSettingCapabilities = 0x32
-)
-
-// parseTLVMulti parses [ID][Length][Value...] triplets keeping every
-// occurrence: capability responses repeat the setting ID once per
-// supported option, which parseTLVPairs would collapse.
-func parseTLVMulti(data []byte) map[byte][][]byte {
-	result := make(map[byte][][]byte)
-	offset := 0
-	for offset+2 <= len(data) {
-		id := data[offset]
-		length := int(data[offset+1])
-		offset += 2
-		if offset+length > len(data) {
-			break
-		}
-		value := make([]byte, length)
-		copy(value, data[offset:offset+length])
-		result[id] = append(result[id], value)
-		offset += length
-	}
-	return result
-}
+// ErrSettingRejected is an answer from the camera, as opposed to a dead link.
+var ErrSettingRejected = errors.New("not accepted by the camera")
 
 // settingBytesToInt64 decodes a big-endian setting value of any length 1..8.
 func settingBytesToInt64(v []byte) (int64, bool) {
@@ -45,7 +22,7 @@ func settingBytesToInt64(v []byte) (int64, bool) {
 
 // settingInt64ToBytes encodes a value in the wire format of the setting.
 // Unknown settings default to 1 byte, the format of 56 of the 59 settings.
-func settingInt64ToBytes(id byte, v int64) []byte {
+func settingInt64ToBytes(id uint16, v int64) []byte {
 	size := 1
 	if def, ok := SettingDefs[id]; ok && def.Format == "int64ub" {
 		size = 8
@@ -58,36 +35,34 @@ func settingInt64ToBytes(id byte, v int64) []byte {
 	return out
 }
 
-// GetSettingValues queries current values (query 0x12).
+// GetSettingValues queries current values.
 // Empty ids means all settings.
-func (m *Manager) GetSettingValues(macAddress string, ids []byte) (map[byte]int64, error) {
-	response, err := m.sendQuery(macAddress, QueryGetSettings, ids)
+func (m *Manager) GetSettingValues(macAddress string, ids []uint16) (map[uint16]int64, error) {
+	entries, err := m.queryIDs(macAddress, queryGetSettings, ids)
 	if err != nil {
 		return nil, fmt.Errorf("get setting values: %w", err)
 	}
-	values := make(map[byte]int64)
-	for id, raw := range parseTLVPairs(response.Data) {
-		if v, ok := settingBytesToInt64(raw); ok {
-			values[id] = v
+	values := make(map[uint16]int64, len(entries))
+	for _, e := range entries {
+		if v, ok := settingBytesToInt64(e.value); ok {
+			values[e.id] = v
 		}
 	}
 	return values, nil
 }
 
-// GetSettingCapabilities queries the options the camera supports right now
-// (query 0x32). This is the authority on per-model and per-state support:
-// never gate on a static table. Empty ids means all settings.
-func (m *Manager) GetSettingCapabilities(macAddress string, ids []byte) (map[byte][]int64, error) {
-	response, err := m.sendQuery(macAddress, QueryGetSettingCapabilities, ids)
+// GetSettingCapabilities queries the options the camera supports right now.
+// This is the authority on per-model and per-state support: never gate on a
+// static table. Empty ids means all settings.
+func (m *Manager) GetSettingCapabilities(macAddress string, ids []uint16) (map[uint16][]int64, error) {
+	entries, err := m.queryIDs(macAddress, queryGetCapabilities, ids)
 	if err != nil {
 		return nil, fmt.Errorf("get setting capabilities: %w", err)
 	}
-	caps := make(map[byte][]int64)
-	for id, raws := range parseTLVMulti(response.Data) {
-		for _, raw := range raws {
-			if v, ok := settingBytesToInt64(raw); ok {
-				caps[id] = append(caps[id], v)
-			}
+	caps := make(map[uint16][]int64)
+	for _, e := range entries {
+		if v, ok := settingBytesToInt64(e.value); ok {
+			caps[e.id] = append(caps[e.id], v)
 		}
 	}
 	return caps, nil
@@ -95,19 +70,17 @@ func (m *Manager) GetSettingCapabilities(macAddress string, ids []byte) (map[byt
 
 // SetSetting writes one setting value (TLV on GP-0074).
 // Status 2 means the camera rejected the option in its current state.
-func (m *Manager) SetSetting(macAddress string, id byte, value int64) error {
-	raw := settingInt64ToBytes(id, value)
-	params := append([]byte{byte(len(raw))}, raw...)
-	resp, err := m.sendSetting(macAddress, id, params)
+func (m *Manager) SetSetting(macAddress string, id uint16, value int64) error {
+	status, err := m.writeSetting(macAddress, id, settingInt64ToBytes(id, value))
 	if err != nil {
 		return fmt.Errorf("set setting %d: %w", id, err)
 	}
-	switch resp.Status {
+	switch status {
 	case 0:
 		return nil
 	case 2:
-		return fmt.Errorf("set setting %d: option %d not available in the camera's current state", id, value)
+		return fmt.Errorf("%w: not available with its current settings", ErrSettingRejected)
 	default:
-		return fmt.Errorf("set setting %d: camera returned status %d", id, resp.Status)
+		return fmt.Errorf("%w: status %d", ErrSettingRejected, status)
 	}
 }

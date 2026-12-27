@@ -1,13 +1,13 @@
 const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron');
 const path = require('path');
-const log = require('electron-log');
+const log = require('electron-log/main');
 const fs = require('fs');
+const readline = require('readline');
 const { spawn } = require('child_process');
 
 // GPU workarounds for Linux AppImage compatibility
 app.commandLine.appendSwitch('disable-gpu-vsync');
 app.commandLine.appendSwitch('disable-gpu-compositing');
-app.commandLine.appendSwitch('enable-features', 'VaapiVideoDecoder');
 app.commandLine.appendSwitch('disable-software-rasterizer');
 
 // Configure logging
@@ -17,19 +17,59 @@ log.transports.file.maxSize = 5 * 1024 * 1024; // Limit log file to 5MB
 log.transports.console.level = 'info';
 log.info('Application starting...');
 
+// One backend owns 127.0.0.1:50051, so one app instance owns the backend.
+// Without this lock a second launch spawns a second backend, that backend
+// cannot bind, and the restart loop below hammers the port forever while
+// the first backend keeps serving perfectly well.
+if (!app.requestSingleInstanceLock()) {
+  log.info('Another instance already owns the backend, exiting');
+  app.quit();
+  return;
+}
+
 // Keep a global reference of objects to prevent garbage collection
 let mainWindow;
 let goBinary;
 let isQuitting = false;
 let grpcReady = false;
+// Kept for a window that opens or reloads after the backend gave up
+let backendError = '';
+// Every child ever spawned, not just the latest: a restart overwrote
+// goBinary, so before-quit killed the doomed child and orphaned the healthy
+// one, which then held the port against every future launch.
+const goChildren = new Set();
+let restartTimer = null;
+let restartAttempts = 0;
+
+// The backend exits with this code when the address is already bound.
+// Restarting cannot help: something else owns the port.
+const EXIT_ADDR_IN_USE = 3;
+const MAX_RESTART_ATTEMPTS = 5;
+// Uptime that proves a backend healthy and refills the crash budget. Keyed
+// on time alive, not on "started serving": a backend that serves for two
+// seconds and dies must burn through the budget, not loop forever at the
+// minimum delay.
+const STABLE_UPTIME_MS = 60000;
+
+// The window may already be destroyed (quit teardown) when a child event
+// fires; sending to a destroyed webContents throws inside the handler.
+function sendToWindow(channel, payload) {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send(channel, payload);
+  }
+}
+
+function reportBackendError(message) {
+  backendError = message;
+  sendToWindow('go-binary-error', message);
+}
 
 function checkGrpcReady(entry) {
-  if (!grpcReady && entry.msg === 'gRPC server started') {
+  if (!grpcReady && entry.msg === 'DROPZ_READY') {
     grpcReady = true;
+    backendError = '';
     log.info('gRPC server ready, notifying renderer');
-    if (mainWindow && mainWindow.webContents) {
-      mainWindow.webContents.send('go-binary-status', { running: true });
-    }
+    sendToWindow('go-binary-status', { running: true });
   }
 }
 
@@ -87,49 +127,68 @@ function startGoBinary() {
       env: { ...process.env, NODE_ENV: app.isPackaged ? 'production' : 'development' }
     });
     
+    goChildren.add(childProcess);
+    const startedAt = Date.now();
     log.info(`Go binary process started with PID: ${childProcess.pid}`);
-    
-    function processGoOutput(data) {
-      const output = data.toString().trim();
-      if (!output) return;
-      output.split('\n').forEach(line => {
-        const trimmedLine = line.trim();
-        if (!trimmedLine) return;
 
-        const entry = parseGoLogLine(trimmedLine);
+    // By line, not by chunk: a cut DROPZ_READY left the window empty
+    for (const output of [childProcess.stdout, childProcess.stderr]) {
+      readline.createInterface({ input: output }).on('line', (line) => {
+        if (!line.trim()) return;
+        const entry = parseGoLogLine(line.trim());
         checkGrpcReady(entry);
-
-        if (mainWindow && mainWindow.webContents) {
-          mainWindow.webContents.send('go-binary-log', entry);
-        }
+        sendToWindow('go-binary-log', entry);
       });
     }
-
-    childProcess.stdout.on('data', processGoOutput);
-    childProcess.stderr.on('data', processGoOutput);
     
     // Only track process lifecycle events
     childProcess.on('close', (code) => {
+      goChildren.delete(childProcess);
       grpcReady = false;
       log.info(`Go binary process exited with code ${code}`);
-      if (mainWindow) {
-        mainWindow.webContents.send('go-binary-status', { running: false, exitCode: code });
+      sendToWindow('go-binary-status', { running: false, exitCode: code });
+
+      if (isQuitting) {
+        // Last child reaped: stop holding the quit open for the grace period.
+        if (goChildren.size === 0) app.quit();
+        return;
       }
-      
-      // Restart the process if it crashed and we're not quitting the app
-      if (code !== 0 && !isQuitting) {
-        log.info('Go binary crashed, restarting...');
-        setTimeout(() => {
-          goBinary = startGoBinary();
-        }, 1000); // Wait a second before restarting
+      if (code === 0) return;
+
+      if (code === EXIT_ADDR_IN_USE) {
+        log.error('Backend address already in use; not restarting');
+        reportBackendError('Another Dropz is running, quit it and relaunch');
+        return;
       }
+
+      // A long-lived backend was healthy: refill the crash budget so a
+      // crash days later gets its full allowance of restarts.
+      if (Date.now() - startedAt > STABLE_UPTIME_MS) restartAttempts = 0;
+
+      restartAttempts++;
+      if (restartAttempts > MAX_RESTART_ATTEMPTS) {
+        log.error(`Go binary crashed ${restartAttempts} times, giving up`);
+        reportBackendError('Backend keeps crashing, see ~/.dropz/logs/dropz.log');
+        return;
+      }
+
+      // Exponential backoff: the old flat 1s retry produced ~90 processes in
+      // 100 seconds, each creating and abandoning a CoreBluetooth central
+      // manager on the way out.
+      const delay = Math.min(1000 * 2 ** (restartAttempts - 1), 30000);
+      log.info(`Go binary crashed, restarting in ${delay}ms (attempt ${restartAttempts}/${MAX_RESTART_ATTEMPTS})`);
+      restartTimer = setTimeout(() => {
+        restartTimer = null;
+        // Re-checked here, not only at close time: quitting during the delay
+        // used to spawn a fresh backend that outlived the app.
+        if (isQuitting) return;
+        goBinary = startGoBinary();
+      }, delay);
     });
     
     childProcess.on('error', (err) => {
       log.error(`Failed to start Go binary: ${err.message}`);
-      if (mainWindow) {
-        mainWindow.webContents.send('go-binary-error', err.message);
-      }
+      reportBackendError(err.message);
     });
     
     return childProcess;
@@ -157,7 +216,9 @@ function createWindow() {
       preload: path.join(__dirname, 'preload.js'),
       webSecurity: true
     },
-    show: false
+    // Shown at once: on Wayland, ready-to-show may never fire for a hidden
+    // window. The colour avoids a white flash before the first paint.
+    backgroundColor: '#121212'
   });
 
   // Set Content-Security-Policy before loading the file
@@ -176,25 +237,40 @@ function createWindow() {
   // Re-send backend status after reload (Ctrl+R)
   mainWindow.webContents.on('did-finish-load', () => {
     if (grpcReady) {
-      mainWindow.webContents.send('go-binary-status', { running: true });
+      sendToWindow('go-binary-status', { running: true });
+    } else if (backendError) {
+      sendToWindow('go-binary-error', backendError);
     }
   });
 
-  // Show window when ready
-  mainWindow.once('ready-to-show', () => {
-    mainWindow.show();
-    
-    // Start the Go binary once the window is ready
-    goBinary = startGoBinary();
-  });
-  
+  // Never start the backend here: on macOS, closing the window and clicking
+  // the dock icon runs createWindow again, which spawned a second backend
+  // onto the port the first one still held.
   mainWindow.on('closed', () => {
     mainWindow = null;
   });
 }
 
 // Handle app events
-app.on('ready', createWindow);
+app.on('ready', () => {
+  goBinary = startGoBinary();
+  createWindow();
+});
+
+app.on('second-instance', () => {
+  // The lock is held until the backend is reaped: honour a relaunch that
+  // lands in that window instead of swallowing it.
+  if (isQuitting) {
+    app.relaunch();
+    return;
+  }
+  if (!mainWindow) {
+    createWindow();
+    return;
+  }
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.focus();
+});
 
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') {
@@ -208,22 +284,61 @@ app.on('activate', () => {
   }
 });
 
-app.on('before-quit', () => {
-  isQuitting = true;
-  
-  // Kill the Go binary process when the app is closing
-  if (goBinary) {
-    try {
-      log.info('Terminating Go binary process...');
-      if (process.platform === 'win32') {
-        spawn('taskkill', ['/pid', goBinary.pid, '/f', '/t']);
-      } else {
-        goBinary.kill('SIGTERM');
-      }
-    } catch (err) {
-      log.error(`Error terminating Go binary: ${err.message}`);
+// Backstop between SIGTERM and SIGKILL. The backend needs the time: ending a
+// sync takes the host off the camera's WiFi and puts the camera to sleep, and
+// killing it earlier strands both. It bounds itself (shutdownTimeout in
+// cmd/dropz/main.go), so this must stay above that.
+const SHUTDOWN_GRACE_MS = 20000;
+
+function killChild(child) {
+  try {
+    log.info(`Terminating Go binary process ${child.pid}...`);
+    if (process.platform === 'win32') {
+      spawn('taskkill', ['/pid', child.pid, '/f', '/t']);
+      return;
     }
+    child.kill('SIGTERM');
+  } catch (err) {
+    log.error(`Error terminating Go binary: ${err.message}`);
   }
+}
+
+function forceKillChild(child) {
+  try {
+    if (child.exitCode === null && child.signalCode === null) {
+      log.warn(`Go binary ${child.pid} ignored SIGTERM, sending SIGKILL`);
+      child.kill('SIGKILL');
+    }
+  } catch (err) {
+    log.error(`Error killing Go binary: ${err.message}`);
+  }
+}
+
+app.on('before-quit', (event) => {
+  if (restartTimer) {
+    clearTimeout(restartTimer);
+    restartTimer = null;
+  }
+
+  if (isQuitting) return; // second pass: children already handled, let it go
+  isQuitting = true;
+
+  if (goChildren.size === 0) return;
+
+  // Hold the quit open long enough to actually reap the children. Without
+  // this Electron exits immediately and any child that ignores SIGTERM is
+  // orphaned onto the port.
+  event.preventDefault();
+  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.hide();
+
+  // Every child, not just the latest: a restart overwrote goBinary, so the
+  // healthy backend was never the one that got signalled.
+  for (const child of goChildren) killChild(child);
+
+  setTimeout(() => {
+    for (const child of goChildren) forceKillChild(child);
+    app.quit();
+  }, SHUTDOWN_GRACE_MS);
 });
 
 // On Linux, Electron's shell.openPath waits for xdg-open to exit and

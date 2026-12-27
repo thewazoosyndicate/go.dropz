@@ -2,26 +2,20 @@ import { setLogLevel } from './ui.svelte.js';
 
 // App configuration store
 let appConfig = $state(null);
-let autoSync = $state(false);
 
 export function getAppConfig() { return appConfig; }
-export function getAutoSync() { return autoSync; }
 
 export function setAppConfig(config) {
   appConfig = config;
   if (config) {
-    autoSync = config.syncEnabled || false;
     if (config.logLevel) setLogLevel(config.logLevel);
   }
 }
-
-export function setAutoSync(value) { autoSync = value; }
 
 export function updateConfigField(key, value) {
   if (!appConfig) return;
   const mapping = {
     'sync_enabled': 'syncEnabled',
-    'scan_interval_seconds': 'scanIntervalSeconds',
     'connect_timeout_seconds': 'connectTimeoutSeconds',
     'days_threshold': 'daysThreshold',
     'destination_folder': 'destinationFolder',
@@ -39,6 +33,5 @@ export function updateConfigField(key, value) {
     else if (typeof appConfig[configKey] === 'number') typedValue = Number(value);
     appConfig = { ...appConfig, [configKey]: typedValue };
   }
-  if (key === 'sync_enabled') autoSync = !!value;
   if (key === 'log_level') setLogLevel(value);
 }

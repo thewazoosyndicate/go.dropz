@@ -3,8 +3,8 @@
   // phase timings.
   import { findDeviceById, displayName } from '../lib/stores/devices.svelte.js';
   import { describeSession } from '../lib/stores/sync.svelte.js';
-  import { addToSyncQueue } from '../lib/grpc/actions.js';
-  import { openLibrary } from '../lib/stores/ui.svelte.js';
+  import { addToSyncQueue, requestMediaDownload } from '../lib/grpc/actions.js';
+  import { addToast, openLibrary } from '../lib/stores/ui.svelte.js';
   import { formatDayLabel, formatClock, formatDuration, plural } from '../lib/format.js';
   import SyncFileRow from './SyncFileRow.svelte';
   import PhaseStepper from './PhaseStepper.svelte';
@@ -37,7 +37,10 @@
   });
 
   let hasFiles = $derived(session.files.length > 0);
-  let canRetry = $derived(session.outcome === 'failed' && device?.isReachable && !device?.isSyncing);
+  let missing = $derived(session.files.filter(f => f.state !== 'done' && f.state !== 'skipped').map(f => f.cameraPath));
+  // A selection that failed before its files were known cannot be repeated
+  let canRetry = $derived(session.outcome === 'failed' && device?.isReachable && !device?.isSyncing
+    && (!session.selection || missing.length > 0));
   // The phase that was running when a failed sync stopped
   let failedPhase = $derived(session.outcome === 'failed' && session.phases.length
     ? session.phases[session.phases.length - 1].phase : '');
@@ -52,11 +55,15 @@
   }
   function retry(e) {
     e.stopPropagation();
-    addToSyncQueue(device.macAddress);
+    if (session.selection) {
+      requestMediaDownload(session.cameraId, missing).catch(err => addToast(err.message || 'Retry failed', 'error'));
+      return;
+    }
+    addToSyncQueue(device.id);
   }
 </script>
 
-<div class="session" class:failed={session.outcome === 'failed'}>
+<div class={['session', { failed: session.outcome === 'failed' }]}>
   <div class="row" role="button" tabindex="0" aria-expanded={open} onclick={toggle} onkeydown={onRowKey}>
     <i class="fas {icon.cls}" style:color={icon.color} aria-hidden="true"></i>
     <span class="name">{name}</span>
@@ -69,11 +76,12 @@
     <span class="action">
       {#if session.filesDownloaded > 0}
         <button class="link" onclick={showInLibrary}>Show in Library</button>
-      {:else if canRetry}
+      {/if}
+      {#if canRetry}
         <button class="link" onclick={retry}>Retry now</button>
       {/if}
     </span>
-    <i class="fas fa-chevron-down chevron" class:open aria-hidden="true"></i>
+    <i class={['fas fa-chevron-down chevron', { open }]} aria-hidden="true"></i>
   </div>
   {#if open}
     <div class="body">
@@ -81,7 +89,7 @@
         <PhaseStepper phase="" phases={session.phases} {failedPhase} />
       {/if}
       {#if session.outcome === 'failed' && session.error}
-        <p class="explain">{session.error}. Press Retry now, or the next sync runs when new clips appear on the camera.</p>
+        <p class="explain">{session.error}.{canRetry ? ' Press Retry now to try again.' : ''}</p>
       {/if}
       {#if hasFiles}
         <div class="files">

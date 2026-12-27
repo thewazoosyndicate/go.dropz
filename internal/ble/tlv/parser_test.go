@@ -147,58 +147,6 @@ func TestParseHeader(t *testing.T) {
 	}
 }
 
-func TestValidatePacketSequence(t *testing.T) {
-	tests := []struct {
-		name        string
-		expected    int
-		received    int
-		expectError bool
-	}{
-		{
-			name:        "Valid sequence",
-			expected:    0,
-			received:    1,
-			expectError: false,
-		},
-		{
-			name:        "Valid sequence mid-range",
-			expected:    5,
-			received:    6,
-			expectError: false,
-		},
-		{
-			name:        "Valid wrap from 15 to 0",
-			expected:    15,
-			received:    0,
-			expectError: false,
-		},
-		{
-			name:        "Invalid sequence - skip",
-			expected:    0,
-			received:    2,
-			expectError: true,
-		},
-		{
-			name:        "Invalid sequence - duplicate",
-			expected:    5,
-			received:    5,
-			expectError: true,
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			err := ValidatePacketSequence(tt.expected, tt.received)
-			if tt.expectError && err == nil {
-				t.Errorf("Expected error but got none")
-			}
-			if !tt.expectError && err != nil {
-				t.Errorf("Unexpected error: %v", err)
-			}
-		})
-	}
-}
-
 func TestParseTLVResponse(t *testing.T) {
 	tests := []struct {
 		name        string

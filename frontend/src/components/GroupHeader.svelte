@@ -30,7 +30,7 @@
   });
 
   // Cameras switched on nearby that are not in this group yet: on a
-  // shoot day that is the rig
+  // shoot day that is the whole kit
   let nearbyOthers = $derived(Object.values(getAllDevices())
     .filter(d => d.isManaged && d.isPaired && d.isReachable && d.id && !devices.some(x => x.id === d.id)));
 
@@ -65,7 +65,7 @@
       addToast('No camera of this group is in range', 'info');
       return;
     }
-    targets.forEach(d => addToSyncQueue(d.macAddress));
+    targets.forEach(d => addToSyncQueue(d.id));
     addToast(`Queued ${plural(targets.length, 'camera')}`, 'info');
   }
 
@@ -97,10 +97,10 @@
   ]);
 </script>
 
-<div class="group-header" class:paused={group?.syncPaused}>
+<div class={['group-header', { paused: group?.syncPaused }]}>
   <button class="fold" onclick={() => toggleGroupCollapsed(id)} aria-expanded={!collapsed}
           title={collapsed ? 'Show cameras' : 'Hide cameras'}>
-    <i class="fas fa-chevron-down" class:collapsed aria-hidden="true"></i>
+    <i class={['fas fa-chevron-down', { collapsed }]} aria-hidden="true"></i>
   </button>
 
   {#if group && renaming}

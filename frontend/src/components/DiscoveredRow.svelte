@@ -6,7 +6,7 @@
   let { device } = $props();
 
   let name = $derived(displayName(device));
-  let isPairing = $derived(!!getPairingInProgress()[device.macAddress]);
+  let isPairing = $derived(device.isPairing || !!getPairingInProgress()[device.id]);
   let signalStrength = $derived(getSignalLevel(device.rssi || -100));
   let signalColor = $derived(
     signalStrength >= 3 ? 'var(--state-ok)' :
@@ -27,18 +27,18 @@
   }
 
   function handlePair() {
-    if (!isPairing && !device.isPaired) pairDevice(device.macAddress);
+    if (!isPairing && !device.isPaired) pairDevice(device.id);
   }
 
   function handleManage() {
-    toggleDeviceManaged(device.macAddress, true);
+    toggleDeviceManaged(device.id, true);
   }
 </script>
 
-<div class="row" class:unreachable={!device.isReachable}>
+<div class={['row', { unreachable: !device.isReachable }]}>
   <div class="signal-bars" title="Signal">
     {#each [1, 2, 3, 4] as level}
-      <div class="bar" class:filled={level <= signalStrength}
+      <div class={['bar', { filled: level <= signalStrength }]}
            style:--bar-color={signalColor}></div>
     {/each}
   </div>

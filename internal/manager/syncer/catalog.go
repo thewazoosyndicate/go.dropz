@@ -29,7 +29,12 @@ type catalogEntry struct {
 	CreatedAt  time.Time `json:"created_at"`
 }
 
+// catalogVersion grows when ListMedia learns to list more: a catalog from
+// before cannot prove that everything on the card was downloaded.
+const catalogVersion = 2
+
 type catalogFile struct {
+	Version   int            `json:"version"`
 	UpdatedAt time.Time      `json:"updated_at"`
 	Files     []catalogEntry `json:"files"`
 }
@@ -57,7 +62,7 @@ func WriteCatalog(cameraFolder string, files []wifi.MediaFile) error {
 	if err := os.MkdirAll(cameraFolder, 0755); err != nil {
 		return err
 	}
-	cat := catalogFile{UpdatedAt: time.Now(), Files: make([]catalogEntry, 0, len(files))}
+	cat := catalogFile{Version: catalogVersion, UpdatedAt: time.Now(), Files: make([]catalogEntry, 0, len(files))}
 	for _, f := range files {
 		cat.Files = append(cat.Files, catalogEntry{
 			Name:       f.Name,
@@ -78,50 +83,82 @@ func WriteCatalog(cameraFolder string, files []wifi.MediaFile) error {
 	return os.Rename(tmp, path)
 }
 
-// ReadCatalog loads the cached catalog and resolves each entry's local
-// state: thumbnail present, file already downloaded.
-func ReadCatalog(cameraFolder string) ([]model.CameraMediaItem, time.Time, error) {
+// catalogComplete reports a catalog written by a version that lists as much as
+// this one.
+func catalogComplete(cameraFolder string) bool {
 	data, err := os.ReadFile(filepath.Join(cameraFolder, catalogFileName))
+	var cat catalogFile
+	return err == nil && json.Unmarshal(data, &cat) == nil && cat.Version >= catalogVersion
+}
+
+// readMediaList loads the cached card listing; empty when never synced.
+func readMediaList(cameraFolder string) ([]wifi.MediaFile, time.Time, error) {
+	data, err := os.ReadFile(filepath.Join(cameraFolder, catalogFileName))
+	if os.IsNotExist(err) {
+		return nil, time.Time{}, nil
+	}
 	if err != nil {
-		if os.IsNotExist(err) {
-			return nil, time.Time{}, nil // never synced: empty catalog, not an error
-		}
 		return nil, time.Time{}, err
 	}
 	var cat catalogFile
 	if err := json.Unmarshal(data, &cat); err != nil {
 		return nil, time.Time{}, err
 	}
-
-	// Downloads and thumbnails live under the local name, which carries a
-	// directory prefix when the card duplicates a name; mirror that here.
-	dupes := make(map[string]int, len(cat.Files))
+	files := make([]wifi.MediaFile, 0, len(cat.Files))
 	for _, f := range cat.Files {
-		dupes[f.Name]++
+		files = append(files, wifi.MediaFile{Name: f.Name, CameraPath: f.CameraPath, Size: f.SizeBytes, CreatedAt: f.CreatedAt})
 	}
+	return files, cat.UpdatedAt, nil
+}
 
-	items := make([]model.CameraMediaItem, 0, len(cat.Files))
-	for _, f := range cat.Files {
+// ReadCatalog loads the cached catalog and resolves each entry's local
+// state: thumbnail present, file already downloaded.
+func ReadCatalog(cameraFolder string) ([]model.CameraMediaItem, time.Time, error) {
+	files, updatedAt, err := readMediaList(cameraFolder)
+	if err != nil {
+		return nil, time.Time{}, err
+	}
+	names := wifi.LocalNames(cameraFolder, files)
+	items := make([]model.CameraMediaItem, 0, len(files))
+	for _, f := range files {
 		item := model.CameraMediaItem{
 			Name:       f.Name,
 			CameraPath: f.CameraPath,
-			SizeBytes:  f.SizeBytes,
+			SizeBytes:  f.Size,
 			CreatedAt:  f.CreatedAt,
 		}
-		local := wifi.LocalMediaName(f.CameraPath, f.Name, dupes[f.Name] > 1)
+		local := names[f.CameraPath]
 		if thumb := ThumbnailPath(cameraFolder, local); fileExists(thumb) {
 			item.ThumbnailPath = thumb
 		}
 		if preview := PreviewPath(cameraFolder, local); fileExists(preview) {
 			item.PreviewPath = preview
 		}
-		if localPath := filepath.Join(cameraFolder, local); fileExists(localPath) {
+		if localPath := filepath.Join(cameraFolder, local); wifi.HasClip(localPath, f) {
 			item.Downloaded = true
 			item.LocalPath = localPath
 		}
 		items = append(items, item)
 	}
-	return items, cat.UpdatedAt, nil
+	return items, updatedAt, nil
+}
+
+// dropStaleDerived removes cached thumbnails and previews older than the clip
+// now using their name: the user deleted the local clip, then the camera
+// reused the name.
+func dropStaleDerived(cameraFolder string, files []wifi.MediaFile, names map[string]string) {
+	// Camera and host clocks can disagree by any time zone offset
+	const clockSkew = 14 * time.Hour
+	for _, f := range files {
+		local := names[f.CameraPath]
+		for _, path := range []string{
+			ThumbnailPath(cameraFolder, local), PreviewPath(cameraFolder, local), rawLRVPath(cameraFolder, local),
+		} {
+			if fi, err := os.Stat(path); err == nil && fi.ModTime().Before(f.CreatedAt.Add(-clockSkew)) {
+				_ = os.Remove(path)
+			}
+		}
+	}
 }
 
 func fileExists(path string) bool {
@@ -130,28 +167,38 @@ func fileExists(path string) bool {
 }
 
 // refreshThumbnails fetches previews the local cache is missing.
-// Best effort per file; a camera mid-capture can refuse some.
-func refreshThumbnails(ctx context.Context, wm wifiClient, cameraFolder string, files []wifi.MediaFile, log *slog.Logger) {
+// Best effort per file, a camera mid-capture can refuse some; but a run of
+// failures means a dead link, and a full card of timeouts would take hours.
+func refreshThumbnails(ctx context.Context, wm wifiClient, cameraFolder string, files []wifi.MediaFile, names map[string]string, log *slog.Logger) {
 	thumbDir := filepath.Join(cameraFolder, thumbnailDirName)
 	if err := os.MkdirAll(thumbDir, 0755); err != nil {
 		log.Warn("Cannot create thumbnail dir", "dir", thumbDir, "err", err)
 		return
 	}
-	dupes := wifi.DuplicateNames(files)
-	fetched, failed := 0, 0
+	fetched, failed, inARow := 0, 0, 0
 	for _, f := range files {
 		if ctx.Err() != nil {
 			return
 		}
-		out := ThumbnailPath(cameraFolder, wifi.LocalMediaName(f.CameraPath, f.Name, dupes[f.Name]))
+		if inARow == 5 {
+			break
+		}
+		out := ThumbnailPath(cameraFolder, names[f.CameraPath])
 		if fileExists(out) {
 			continue
 		}
-		if err := wm.DownloadThumbnail(ctx, f.CameraPath, out); err != nil {
+		// The camera makes none for a RAW file, but its JPG shows the same
+		source := f.CameraPath
+		if stem, isRaw := strings.CutSuffix(source, ".GPR"); isRaw {
+			source = stem + ".JPG"
+		}
+		if err := wm.DownloadThumbnail(ctx, source, out); err != nil {
 			failed++
+			inARow++
 			continue
 		}
 		fetched++
+		inARow = 0
 	}
 	if fetched > 0 || failed > 0 {
 		log.Info("Thumbnails refreshed", "fetched", fetched, "failed", failed)

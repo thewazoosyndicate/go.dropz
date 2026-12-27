@@ -1,59 +1,50 @@
 // gRPC unary action calls
 import { getClient, proto } from './client.js';
 import { processCamera, processSyncQueueEntry } from './streams.js';
-import { updateDevice, setPairingInProgress, getAllDevices, displayName as getDisplayName } from '../stores/devices.svelte.js';
+import { updateDevice, setPairingInProgress, getAllDevices, findDeviceById, displayName as getDisplayName } from '../stores/devices.svelte.js';
 import { addOrUpdateSyncEntry, removeSyncEntry } from '../stores/sync.svelte.js';
-import { setAppConfig, setAutoSync, updateConfigField } from '../stores/config.svelte.js';
+import { setAppConfig, updateConfigField } from '../stores/config.svelte.js';
 import { addToast, addLog } from '../stores/ui.svelte.js';
-import { setVideos, setLoading } from '../stores/videos.svelte.js';
+import { setVideos, setVideosError, setLoading } from '../stores/videos.svelte.js';
 import { setGroups, addOrUpdateGroup, removeGroup as removeGroupFromStore } from '../stores/groups.svelte.js';
 
-export function pairDevice(macAddress) {
-  const devices = getAllDevices();
-  const device = devices[macAddress];
-  if (!device?.id) return;
+function failureText(error, response) {
+  return error ? error.details || error.message : response.getMessage();
+}
 
-  setPairingInProgress(macAddress, true);
+// Resolves to whether the camera is paired now. No deadline of its own: the
+// backend has one per step, and pairs one camera at a time.
+export function pairDevice(cameraId) {
+  const device = findDeviceById(cameraId);
+  if (!device?.id) return Promise.resolve(false);
+
+  setPairingInProgress(cameraId, true);
   addLog(`Pairing ${getDisplayName(device)}...`, 'info');
 
-  const client = getClient();
   const request = new proto.PairCameraRequest();
   request.setCameraId(device.id);
 
-  const timeout = setTimeout(() => {
-    setPairingInProgress(macAddress, false);
-    addToast(`Pairing timed out for ${getDisplayName(device)}`, 'error');
-  }, 30000);
+  return new Promise((resolve) => {
+    getClient().pairCamera(request, (error, response) => {
+      setPairingInProgress(cameraId, false);
+      if (error || !response.getSuccess()) {
+        const msg = failureText(error, response);
+        addToast(`Could not pair ${getDisplayName(device)}: ${msg}`, 'error');
+        addLog(`Pairing failed: ${msg}`, 'error');
+        return resolve(false);
+      }
 
-  client.pairCamera(request, (error, response) => {
-    clearTimeout(timeout);
-    setPairingInProgress(macAddress, false);
-
-    if (error || !response.getSuccess()) {
-      const msg = error ? error.message : response.getMessage();
-      addToast(`Failed to pair ${getDisplayName(device)}`, 'error');
-      addLog(`Pairing failed: ${msg}`, 'error');
-      return;
-    }
-
-    addToast(`Paired ${getDisplayName(device)}`, 'success');
-    addLog(`Paired ${getDisplayName(device)}`, 'success');
-
-    const resultCamera = response.getCamera();
-    if (resultCamera) {
-      const updated = processCamera(resultCamera);
+      addToast(`Paired ${getDisplayName(device)}`, 'success');
+      addLog(`Paired ${getDisplayName(device)}`, 'success');
+      const updated = response.getCamera() && processCamera(response.getCamera());
       if (updated) updateDevice(updated);
-    } else {
-      device.isPaired = true;
-      device.isPairing = false;
-      updateDevice({ ...device });
-    }
+      resolve(true);
+    });
   });
 }
 
-export function addToSyncQueue(macAddress) {
-  const devices = getAllDevices();
-  const device = devices[macAddress];
+export function addToSyncQueue(cameraId) {
+  const device = findDeviceById(cameraId);
   if (!device?.id) return;
 
   addLog(`Adding ${getDisplayName(device)} to sync queue`, 'info');
@@ -64,7 +55,7 @@ export function addToSyncQueue(macAddress) {
 
   client.forceSync(request, (error, response) => {
     if (error || !response.getSuccess()) {
-      addToast(`Failed to sync ${getDisplayName(device)}`, 'error');
+      addToast(`Could not sync ${getDisplayName(device)}: ${failureText(error, response)}`, 'error');
       return;
     }
 
@@ -87,7 +78,7 @@ export function syncAllManaged() {
     addToast('No camera in range to sync', 'info');
     return;
   }
-  devices.forEach(d => addToSyncQueue(d.macAddress));
+  devices.forEach(d => addToSyncQueue(d.id));
   addToast(`Queued ${devices.length} ${devices.length === 1 ? 'camera' : 'cameras'}`, 'info');
 }
 
@@ -111,9 +102,8 @@ export function setCameraAlias(cameraId, alias) {
   });
 }
 
-export function cancelSync(macAddress) {
-  const devices = getAllDevices();
-  const device = devices[macAddress];
+export function cancelSync(cameraId) {
+  const device = findDeviceById(cameraId);
   if (!device?.id) return;
 
   addLog(`Cancelling sync for ${getDisplayName(device)}`, 'info');
@@ -136,9 +126,8 @@ export function cancelSync(macAddress) {
   });
 }
 
-export function toggleDeviceManaged(macAddress, isManaged) {
-  const devices = getAllDevices();
-  const device = devices[macAddress];
+export function toggleDeviceManaged(cameraId, isManaged) {
+  const device = findDeviceById(cameraId);
   if (!device?.id) return;
 
   const client = getClient();
@@ -148,13 +137,15 @@ export function toggleDeviceManaged(macAddress, isManaged) {
   request.setCameraId(device.id);
 
   client[method](request, (error, response) => {
-    if (error || !response.getSuccess()) return;
+    if (error || !response.getSuccess()) {
+      addToast(`Could not ${isManaged ? 'add' : 'remove'} ${getDisplayName(device)}: ${failureText(error, response)}`, 'error');
+      return;
+    }
 
     const action = isManaged ? 'Added' : 'Removed';
     addToast(`${action} ${getDisplayName(device)} ${isManaged ? 'to' : 'from'} pool`, 'success');
 
     device.isManaged = isManaged;
-    if (isManaged) device.isPaired = true;
 
     if (isManaged && response.getCamera) {
       const managedCamera = response.getCamera();
@@ -178,17 +169,15 @@ export function pairAllInPairingMode() {
     return 0;
   }
   addLog(`Pairing ${targets.length} camera(s) in pairing mode`, 'info');
-  targets.forEach(d => {
-    // ManageCamera pairs unpaired cameras itself; pairDevice would race it
-    if (d.isManaged) pairDevice(d.macAddress);
-    else toggleDeviceManaged(d.macAddress, true);
+  targets.forEach(async (d) => {
+    // Pair first: only then is the outcome known here
+    if (await pairDevice(d.id) && !d.isManaged) toggleDeviceManaged(d.id, true);
   });
   return targets.length;
 }
 
-export function forgetDevice(macAddress) {
-  const devices = getAllDevices();
-  const device = devices[macAddress];
+export function forgetDevice(cameraId) {
+  const device = findDeviceById(cameraId);
   if (!device?.id) return;
 
   const client = getClient();
@@ -208,22 +197,19 @@ export function forgetDevice(macAddress) {
   });
 }
 
-export function toggleAutoSync(enabled) {
-  const previousValue = !enabled;
-  setAutoSync(enabled);
-
-  const client = getClient();
-  const request = new proto.UpdateSettingRequest();
-  request.setSettingName('sync_enabled');
-  request.setBoolValue(enabled);
-
-  client.updateSetting(request, (error) => {
-    if (error) {
-      setAutoSync(previousValue);
-      return;
-    }
-    addLog(enabled ? 'Auto-sync enabled' : 'Auto-sync disabled', 'info');
-  });
+function processConfig(config) {
+  return {
+    syncEnabled: config.getSyncEnabled(),
+    connectTimeoutSeconds: config.getConnectTimeoutSeconds(),
+    daysThreshold: config.getDaysThreshold(),
+    destinationFolder: config.getDestinationFolder(),
+    setTimeEnabled: config.getSetTimeEnabled(),
+    inactivityTimeoutSeconds: config.getInactivityTimeoutSeconds(),
+    statusCheckIntervalSeconds: config.getStatusCheckIntervalSeconds(),
+    checkOnReturn: config.getCheckOnReturn(),
+    turboEnabled: config.getTurboEnabled(),
+    logLevel: config.getLogLevel(),
+  };
 }
 
 export function loadConfig() {
@@ -238,31 +224,7 @@ export function loadConfig() {
         return;
       }
 
-      const config = response.getConfig();
-      try {
-        setAppConfig({
-          syncEnabled: config.getSyncEnabled(),
-          scanIntervalSeconds: config.getScanIntervalSeconds(),
-          connectTimeoutSeconds: config.getConnectTimeoutSeconds(),
-          daysThreshold: config.getDaysThreshold(),
-          destinationFolder: config.getDestinationFolder(),
-          setTimeEnabled: config.getSetTimeEnabled(),
-          inactivityTimeoutSeconds: config.getInactivityTimeoutSeconds(),
-          statusCheckIntervalSeconds: config.getStatusCheckIntervalSeconds(),
-          checkOnReturn: config.getCheckOnReturn(),
-          turboEnabled: config.getTurboEnabled(),
-          logLevel: config.getLogLevel()
-        });
-      } catch (e) {
-        setAppConfig({
-          syncEnabled: false,
-          scanIntervalSeconds: 30, connectTimeoutSeconds: 30,
-          daysThreshold: 7, destinationFolder: '',
-          setTimeEnabled: true, inactivityTimeoutSeconds: 60,
-          statusCheckIntervalSeconds: 300, checkOnReturn: true,
-          logLevel: 'info'
-        });
-      }
+      setAppConfig(processConfig(response.getConfig()));
       resolve();
     });
   });
@@ -280,6 +242,7 @@ export function updateSetting(key, value) {
   client.updateSetting(request, (error) => {
     if (error) {
       addToast('Failed to update setting', 'error');
+      loadConfig(); // the screen already shows the refused value
       return;
     }
     updateConfigField(key, value);
@@ -297,36 +260,22 @@ export function resetAllSettings() {
       return;
     }
 
-    setAppConfig({
-      syncEnabled: config.getSyncEnabled(),
-      scanIntervalSeconds: config.getScanIntervalSeconds(),
-      connectTimeoutSeconds: config.getConnectTimeoutSeconds(),
-      daysThreshold: config.getDaysThreshold(),
-      destinationFolder: config.getDestinationFolder(),
-      setTimeEnabled: config.getSetTimeEnabled(),
-      inactivityTimeoutSeconds: config.getInactivityTimeoutSeconds(),
-      statusCheckIntervalSeconds: config.getStatusCheckIntervalSeconds(),
-      checkOnReturn: config.getCheckOnReturn(),
-      turboEnabled: config.getTurboEnabled(),
-      logLevel: config.getLogLevel()
-    });
-
+    setAppConfig(processConfig(config));
     addToast('Settings reset to defaults', 'success');
   });
 }
 
-export function loadVideos(cameraId = '', limit = 200, offset = 0) {
+// The whole library: filters, sorting and "new" have to see every file.
+export function loadVideos() {
   setLoading(true);
   const client = getClient();
   const request = new proto.GetVideosRequest();
-  request.setCameraId(cameraId);
-  request.setLimit(limit);
-  request.setOffset(offset);
 
   client.getVideos(request, (error, response) => {
     setLoading(false);
     if (error) {
-      console.error('Error loading videos:', error.message);
+      const msg = failureText(error);
+      setVideosError(msg[0].toUpperCase() + msg.slice(1));
       return;
     }
 
@@ -395,7 +344,7 @@ export function moveCamerasToGroup(cameraIds, groupId) {
   });
 }
 
-// exclusive: resume this group and pause every other one (switch rig)
+// exclusive: resume this group and pause every other one (switch groups)
 export function setGroupSync(groupId, paused, exclusive = false) {
   return new Promise((resolve, reject) => {
     const client = getClient();

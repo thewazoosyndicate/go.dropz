@@ -4,8 +4,8 @@
   let { icon, title, active = false, disabled = false, spin = false, onclick } = $props();
 </script>
 
-<button class="icon-btn" class:active {title} aria-label={title} {disabled} {onclick}>
-  <i class="fas {icon}" class:fa-spin={spin} aria-hidden="true"></i>
+<button class={['icon-btn', { active }]} {title} aria-label={title} {disabled} {onclick}>
+  <i class={[`fas ${icon}`, { 'fa-spin': spin }]} aria-hidden="true"></i>
 </button>
 
 <style>

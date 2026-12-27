@@ -97,13 +97,12 @@ func validateLogLevel(v string) error {
 }
 
 var settings = map[string]setting{
-	"sync_enabled":      boolSetting(func(c *model.Config) *bool { return &c.SyncEnabled }),
-	"turbo_enabled":     boolSetting(func(c *model.Config) *bool { return &c.TurboEnabled }),
-	"check_on_return":   boolSetting(func(c *model.Config) *bool { return &c.CheckOnReturn }),
-	"set_time_enabled":  boolSetting(func(c *model.Config) *bool { return &c.SetTimeEnabled }),
+	"sync_enabled":     boolSetting(func(c *model.Config) *bool { return &c.SyncEnabled }),
+	"turbo_enabled":    boolSetting(func(c *model.Config) *bool { return &c.TurboEnabled }),
+	"check_on_return":  boolSetting(func(c *model.Config) *bool { return &c.CheckOnReturn }),
+	"set_time_enabled": boolSetting(func(c *model.Config) *bool { return &c.SetTimeEnabled }),
 
-	"scan_interval_seconds":         int32Setting(func(c *model.Config) *int32 { return &c.ScanIntervalSeconds }, 5, -1, "seconds"),
-	"connect_timeout_seconds":       int32Setting(func(c *model.Config) *int32 { return &c.ConnectTimeoutSeconds }, 5, 300, "seconds"),
+	"connect_timeout_seconds":       int32Setting(func(c *model.Config) *int32 { return &c.ConnectTimeoutSeconds }, 30, 300, "seconds"),
 	"days_threshold":                int32Setting(func(c *model.Config) *int32 { return &c.DaysThreshold }, 1, -1, "day"),
 	"inactivity_timeout_seconds":    int32Setting(func(c *model.Config) *int32 { return &c.InactivityTimeoutSeconds }, 30, 3600, "seconds"),
 	"status_check_interval_seconds": int32Setting(func(c *model.Config) *int32 { return &c.StatusCheckIntervalSeconds }, 0, 3600, "seconds"),
@@ -124,16 +123,6 @@ func (m *GoProManager) applyLogLevel(level string) {
 		return
 	}
 	m.logLevel.Set(parsed)
-}
-
-// GetSetting gets a specific setting value
-func (m *GoProManager) GetSetting(settingName string) (interface{}, error) {
-	def, ok := settings[settingName]
-	if !ok {
-		return nil, fmt.Errorf("unknown setting: %s", settingName)
-	}
-	config := m.db.GetConfig()
-	return def.get(&config), nil
 }
 
 // UpdateSetting updates a specific setting with validation
@@ -165,6 +154,8 @@ func (m *GoProManager) ResetSetting(settingName string) (model.Config, error) {
 	defaults := model.DefaultConfig()
 
 	if settingName == "all" {
+		// The library stays where the clips are
+		defaults.DestinationFolder = config.DestinationFolder
 		config = defaults
 		m.applyLogLevel(config.LogLevel)
 	} else {

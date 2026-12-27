@@ -8,14 +8,10 @@
   import { loadThemePreference } from './lib/stores/ui.svelte.js';
   import { startDeviceStreaming, cancelAllStreams } from './lib/grpc/streams.js';
   import { loadConfig, loadGroups } from './lib/grpc/actions.js';
-  import { setServiceRunning } from './lib/stores/connection.svelte.js';
+  import { setServiceRunning, setBackendProblem } from './lib/stores/connection.svelte.js';
   import { addLog } from './lib/stores/ui.svelte.js';
-  import { cleanupStaleDevices } from './lib/stores/devices.svelte.js';
 
   const { ipcRenderer } = window.require('electron');
-
-  let grpcReadyResolve;
-  let grpcReady = new Promise(resolve => { grpcReadyResolve = resolve; });
 
   loadThemePreference();
 
@@ -23,8 +19,12 @@
   ipcRenderer.on('go-binary-status', (event, data) => {
     setServiceRunning(data.running);
     if (data.running) {
+      setBackendProblem('');
       addLog('Service started', 'info');
-      grpcReadyResolve();
+      // Every time, not only the first: a restarted backend has no streams
+      startDeviceStreaming();
+      loadConfig();
+      loadGroups();
     } else {
       cancelAllStreams();
       addLog(data.exitCode === 0 ? 'Service stopped' : `Service stopped (exit ${data.exitCode})`, data.exitCode === 0 ? 'info' : 'error');
@@ -32,6 +32,7 @@
   });
 
   ipcRenderer.on('go-binary-error', (event, msg) => {
+    setBackendProblem(msg);
     addLog(`Service error: ${msg}`, 'error');
   });
 
@@ -46,20 +47,8 @@
     addLog(`${prefix}${entry.msg}${attrs ? ' ' + attrs : ''}`, style, 'go');
   });
 
-  // Start streaming when gRPC is ready
-  grpcReady.then(() => {
-    startDeviceStreaming();
-    loadConfig();
-    // Groups shape the Cameras tab, so they load with the streams
-    loadGroups();
-  });
-
-  // Cleanup stale devices every 30s
-  const cleanupInterval = setInterval(() => cleanupStaleDevices(), 30000);
-
   // Cleanup on window close
   window.addEventListener('beforeunload', () => {
-    clearInterval(cleanupInterval);
     cancelAllStreams();
   });
 </script>

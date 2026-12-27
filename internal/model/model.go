@@ -58,6 +58,11 @@ type CameraMetadata struct {
 	SyncedNumPhotos int32 `json:"synced_num_photos,omitempty"`
 	SyncedNumVideos int32 `json:"synced_num_videos,omitempty"`
 	SyncedSpaceKB   int64 `json:"synced_space_kb,omitempty"`
+	// ConnectAborts counts consecutive fully-aborted connect calls. Persisted
+	// so the bond-reject threshold survives a backend restart: in memory it
+	// reset on every launch and the threshold was never reached in practice.
+	// Cleared by the first connect that works.
+	ConnectAborts int `json:"connect_aborts,omitempty"`
 	// Settings is the last-known snapshot from the camera. Mutators must
 	// replace the slice, never edit elements in place (copies share it).
 	Settings        []CameraSetting `json:"settings,omitempty"`
@@ -111,10 +116,10 @@ func (c *CameraWithState) LogAttrs() []any {
 }
 
 // NewMediaCount is how many files the card holds beyond the last completed
-// sync's baseline: the "new on camera" signal. 0 when unknown or clean.
+// sync's baseline, all of them before a first sync. 0 when unknown or clean.
 func (c *CameraWithState) NewMediaCount() int32 {
 	md := c.Metadata
-	if md.SyncedSpaceKB <= 0 {
+	if md.SyncedSpaceKB <= 0 && !c.Status.LastSynced.IsZero() {
 		return 0
 	}
 	n := (md.NumPhotos - md.SyncedNumPhotos) + (md.NumVideos - md.SyncedNumVideos)
@@ -250,7 +255,7 @@ type SyncQueueEntry struct {
 	FileName   string `json:"file_name,omitempty"`
 	FileBytes  int64  `json:"file_bytes,omitempty"`
 	FileTotal  int64  `json:"file_total,omitempty"`
-	BytesDone  int64  `json:"bytes_done,omitempty"`  // whole sync
+	BytesDone  int64  `json:"bytes_done,omitempty"` // whole sync
 	BytesTotal int64  `json:"bytes_total,omitempty"`
 	RateBps    int64  `json:"rate_bps,omitempty"`
 	// Set when the sync leaves the queue's waiting state.
@@ -268,6 +273,9 @@ type SyncQueueEntry struct {
 	// CatalogOnly refreshes the media catalog and thumbnails without
 	// downloading anything.
 	CatalogOnly bool `json:"catalog_only,omitempty"`
+	// Preview marks a preview's progress shown next to the queue; never
+	// stored, never a sync.
+	Preview bool `json:"-"`
 }
 
 // CameraMediaItem is one file in a camera's cached media catalog,
@@ -328,7 +336,6 @@ type TrimResult struct {
 // Config represents the system-wide configuration settings
 type Config struct {
 	SyncEnabled                bool   `json:"sync_enabled"`
-	ScanIntervalSeconds        int32  `json:"scan_interval_seconds"`
 	ConnectTimeoutSeconds      int32  `json:"connect_timeout_seconds"`
 	DaysThreshold              int32  `json:"days_threshold"`
 	DestinationFolder          string `json:"destination_folder"`
@@ -337,8 +344,7 @@ type Config struct {
 	CheckOnReturn              bool   `json:"check_on_return"`
 	SetTimeEnabled             bool   `json:"set_time_enabled"`
 	// TurboEnabled uses Turbo Transfer during offload. Off by default:
-	// it is tuned for the GoPro app's parallel chunked downloads and
-	// measured slower for our single sequential stream on a HERO11.
+	// slower on a HERO11 with one stream and with four.
 	TurboEnabled bool      `json:"turbo_enabled"`
 	LogLevel     string    `json:"log_level"`
 	LastUpdated  time.Time `json:"last_updated"`
@@ -352,7 +358,6 @@ func DefaultConfig() Config {
 	}
 	return Config{
 		SyncEnabled:                true,
-		ScanIntervalSeconds:        30,
 		ConnectTimeoutSeconds:      120,
 		DaysThreshold:              1,
 		DestinationFolder:          filepath.Join(homeDir, "Videos", "dropz"),

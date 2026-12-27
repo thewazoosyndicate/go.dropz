@@ -7,7 +7,10 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sync"
+	"sync/atomic"
+	"syscall"
 	"time"
 
 	"github.com/dropz/dropz/internal/ble"
@@ -25,15 +28,17 @@ const (
 
 // Operation timeouts
 const (
-	syncOverallTimeout = 30 * time.Minute
-	downloadTimeout    = 20 * time.Minute
-	teardownTimeout    = 30 * time.Second // BLE/WiFi cleanup after cancel or failure
-	keepAliveInterval  = 3 * time.Second
-	apiReadyAttempts   = 10
-	apiReadyDelay      = 2 * time.Second
-	idleWaitTimeout    = 2 * time.Minute // max wait for busy/encoding to clear
-	idleWaitPoll       = 5 * time.Second
-	apReadyTimeout     = 10 * time.Second // max wait for AP Mode (status 69)
+	// Joining a camera's network regularly takes 10 to 20s
+	minWiFiTimeoutSeconds = 30
+	minFreeBytes          = 100 << 20
+	teardownTimeout       = 30 * time.Second // BLE/WiFi cleanup after cancel or failure
+	keepAliveInterval     = 3 * time.Second
+	apiReadyAttempts      = 10
+	apiReadyDelay         = 2 * time.Second
+	mediaListAttempts     = 3
+	idleWaitTimeout       = 2 * time.Minute // max wait for busy/encoding to clear
+	idleWaitPoll          = 5 * time.Second
+	apReadyTimeout        = 10 * time.Second // max wait for AP Mode (status 69)
 )
 
 // bleClient is the slice of ble.Manager the sync flow uses; an interface so
@@ -46,7 +51,6 @@ type bleClient interface {
 	QueryStatuses(macAddress string, statusIDs []byte) (map[byte][]byte, error)
 	WaitForWiFiAPReady(macAddress string, timeout time.Duration) error
 	SetAPControl(macAddress string, mode ble.WiFiAPMode) error
-	ForgetDevice(macAddress string) error
 }
 
 // wifiClient is the slice of wifi.WiFiManager the sync flow uses.
@@ -56,7 +60,7 @@ type wifiClient interface {
 	GetCameraStatus(ctx context.Context) (map[string]interface{}, error)
 	ListMedia(ctx context.Context) ([]wifi.MediaFile, error)
 	SetTurboTransfer(ctx context.Context, enable bool) error
-	DownloadVideos(ctx context.Context, destDir string, daysInPast int, fileNames []string, progress wifi.ProgressFunc) ([]string, error)
+	Download(ctx context.Context, dir string, media []wifi.MediaFile, names map[string]string, progress wifi.ProgressFunc) (wifi.DownloadSummary, error)
 	DownloadThumbnail(ctx context.Context, cameraPath, outPath string) error
 	DownloadLRV(ctx context.Context, cameraPath, outPath string) error
 }
@@ -72,14 +76,23 @@ type SyncTask struct {
 	// CatalogOnly refreshes catalog and thumbnails without downloading.
 	FileNames   []string
 	CatalogOnly bool
+	// Progress entry of a preview task; nil for a sync, whose progress
+	// lives in its queue entry. Guarded by the coordinator's mutex.
+	preview *model.SyncQueueEntry
 }
 
 // Coordinator handles sync orchestration
 type Coordinator struct {
-	db           *store.Store
-	ble          bleClient
-	log          *slog.Logger
-	activeTasks  map[string]*SyncTask
+	db          *store.Store
+	ble         bleClient
+	log         *slog.Logger
+	activeTasks map[string]*SyncTask
+	// Requests waiting behind the camera's current queue entry
+	followUps map[string][]*model.SyncQueueEntry
+	retries   map[string]retryState
+	wake      chan struct{}
+	// Running previews by camera, oldest first; the latest is shown
+	previews map[string][]*model.SyncQueueEntry
 	// Open interactive preview sessions, keyed like activeTasks; a camera
 	// appears in both while its preview link is up.
 	previewSessions map[string]*previewSession
@@ -89,8 +102,8 @@ type Coordinator struct {
 	// Preview transcoder, swappable so tests run without ffmpeg
 	transcode func(ctx context.Context, src, dst string) error
 	// In-flight library preview transcodes, keyed by source path
-	previewGen map[string]*previewGen
-	mutex           sync.RWMutex
+	previewGen   map[string]*previewGen
+	mutex        sync.RWMutex
 	notifier     func()
 	bleOperation ble.Operation
 	ctx          context.Context
@@ -108,11 +121,15 @@ func NewCoordinator(ctx context.Context, db *store.Store, bleManager bleClient, 
 		// wifi.NewWiFiManager tags its own component, hence the root logger
 		wifiFactory = func() wifiClient { return wifi.NewWiFiManager(log) }
 	}
-	return &Coordinator{
+	c := &Coordinator{
 		db:              db,
 		ble:             bleManager,
 		log:             log.With("component", "sync"),
 		activeTasks:     make(map[string]*SyncTask),
+		followUps:       make(map[string][]*model.SyncQueueEntry),
+		retries:         make(map[string]retryState),
+		wake:            make(chan struct{}, 1),
+		previews:        make(map[string][]*model.SyncQueueEntry),
 		previewSessions: make(map[string]*previewSession),
 		previewIdle:     previewLinger,
 		previewAttempt:  make(map[string]time.Time),
@@ -123,6 +140,13 @@ func NewCoordinator(ctx context.Context, db *store.Store, bleManager bleClient, 
 		syncSem:         make(chan struct{}, 1),
 		wifiFactory:     wifiFactory,
 	}
+	// A failure outlives a restart, so its retry must too
+	for _, camera := range db.GetAllCameras() {
+		if camera.InManagedPool() && camera.Status.LastSyncError != "" {
+			c.retries[camera.Camera.ID] = retryState{next: time.Now()}
+		}
+	}
+	return c
 }
 
 // Wait blocks until every in-flight sync goroutine has finished.
@@ -130,237 +154,27 @@ func (c *Coordinator) Wait() {
 	c.wg.Wait()
 }
 
-// ProcessSyncQueue checks the sync queue and processes cameras that need syncing.
-func (c *Coordinator) ProcessSyncQueue() {
-	// Piggybacks on the sync cadence: an armed camera's preview session
-	// (re)establishes here once it is in range and the radio is idle.
-	defer c.ensureArmedSessions()
-
-	if !c.db.GetConfig().SyncEnabled {
-		logging.Trace(c.log, "Sync disabled, skipping queue processing")
-		return
-	}
-
-	logging.Trace(c.log, "Processing sync queue")
-	for _, entry := range c.db.GetSyncQueue() {
-		task, ok := c.tryClaimCamera(entry)
-		if !ok {
-			continue
-		}
-		// Only one sync at a time - BLE and WiFi can't handle concurrent cameras
-		select {
-		case c.syncSem <- struct{}{}:
-			c.wg.Add(1)
-			go func() {
-				defer c.wg.Done()
-				c.PerformCameraSync(task)
-			}()
-		default:
-			c.log.Info("Sync deferred, another sync in progress",
-				"camera_id", task.CameraID, "camera", task.CameraName)
-			c.mutex.Lock()
-			delete(c.activeTasks, task.CameraID)
-			c.mutex.Unlock()
-			_ = c.db.UpdateCameraSyncingStatusByID(task.CameraID, false)
-			task.Cancel()
-		}
-	}
-}
-
-// tryClaimCamera validates a sync queue entry and atomically claims the camera for syncing.
-func (c *Coordinator) tryClaimCamera(entry *model.SyncQueueEntry) (*SyncTask, bool) {
-	c.mutex.Lock()
-	defer c.mutex.Unlock()
-
-	if _, exists := c.activeTasks[entry.CameraID]; exists {
-		logging.Trace(c.log, "Camera already being synced, skipping", "camera_id", entry.CameraID)
-		return nil, false
-	}
-
-	camera, found := c.db.GetCameraByID(entry.CameraID)
-	if !found {
-		c.log.Warn("Camera not found, removing from sync queue", "camera_id", entry.CameraID)
-		_ = c.db.RemoveSyncQueueEntry(entry.CameraID)
-		return nil, false
-	}
-
-	if !camera.Status.IsManaged || !camera.Status.IsPaired {
-		c.log.Warn("Camera not managed and paired, removing from sync queue", camera.LogAttrs()...)
-		_ = c.db.RemoveSyncQueueEntry(entry.CameraID)
-		return nil, false
-	}
-
-	// A paused rig never auto-syncs; a manual request still does
-	if entry.Priority < SyncPriorityManual && c.db.IsCameraSyncPaused(entry.CameraID) {
-		c.log.Debug("Auto sync dropped, group paused", camera.LogAttrs()...)
-		_ = c.db.RemoveSyncQueueEntry(entry.CameraID)
-		return nil, false
-	}
-
-	if !camera.Status.IsReachable {
-		logging.Trace(c.log, "Camera not reachable, skipping sync", "camera_id", entry.CameraID)
-		return nil, false
-	}
-
-	if camera.Status.IsSyncing {
-		logging.Trace(c.log, "Camera already marked syncing, skipping", "camera_id", entry.CameraID)
-		return nil, false
-	}
-
-	// Started is logged in PerformCameraSync; a claim can still be
-	// deferred when another sync holds the semaphore.
-	c.log.Debug("Sync task claimed", camera.LogAttrs()...)
-	_ = c.db.UpdateCameraSyncingStatusByID(camera.Camera.ID, true)
-
-	taskCtx, taskCancel := context.WithCancel(c.ctx)
-	task := &SyncTask{
-		CameraID:    camera.Camera.ID,
-		BLEAddress:  camera.Camera.BLEAddress,
-		CameraName:  camera.Camera.Name,
-		Cancel:      taskCancel,
-		Ctx:         taskCtx,
-		FileNames:   entry.FileNames,
-		CatalogOnly: entry.CatalogOnly,
-	}
-
-	c.activeTasks[entry.CameraID] = task
-	return task, true
-}
-
-// ForceSync adds a camera to the sync queue for immediate synchronization
-func (c *Coordinator) ForceSync(cameraID string) (*model.SyncQueueEntry, error) {
-	camera, found := c.db.GetCameraByID(cameraID)
-	if !found {
-		return nil, fmt.Errorf("%w: %s", model.ErrCameraNotFound, cameraID)
-	}
-	if !camera.Status.IsManaged || !camera.Status.IsPaired {
-		return nil, fmt.Errorf("%w: %s", model.ErrNotManagedPaired, camera.Camera.Name)
-	}
-
-	for _, entry := range c.db.GetSyncQueue() {
-		if entry.CameraID == cameraID {
-			c.log.Debug("Camera already in sync queue", camera.LogAttrs()...)
-			return entry, nil
-		}
-	}
-
-	syncEntry := &model.SyncQueueEntry{
-		CameraID:         cameraID,
-		QueuedAt:         time.Now(),
-		Priority:         SyncPriorityManual,
-		ProgressPercent:  0,
-		CurrentOperation: "Waiting to start",
-	}
-
-	if err := c.db.AddSyncQueueEntry(syncEntry); err != nil {
-		return nil, fmt.Errorf("failed to add camera to sync queue: %w", err)
-	}
-
-	_ = c.db.ResetSyncStatusByID(cameraID)
-	c.log.Info("Camera added to sync queue", camera.LogAttrs()...)
-	c.notifier()
-
-	return syncEntry, nil
-}
-
-// RequestMediaDownload queues a media-browser request: a selection of
-// files to fetch, or (empty selection) a catalog-only refresh.
-func (c *Coordinator) RequestMediaDownload(cameraID string, fileNames []string) (*model.SyncQueueEntry, error) {
-	camera, found := c.db.GetCameraByID(cameraID)
-	if !found {
-		return nil, fmt.Errorf("%w: %s", model.ErrCameraNotFound, cameraID)
-	}
-	if !camera.Status.IsManaged || !camera.Status.IsPaired {
-		return nil, fmt.Errorf("%w: %s", model.ErrNotManagedPaired, camera.Camera.Name)
-	}
-
-	// Merge into an already-queued entry: union selections; any file
-	// request upgrades a catalog-only entry; a queued full sync already
-	// covers everything.
-	var merged *model.SyncQueueEntry
-	updated, err := c.db.MutateSyncQueueEntry(cameraID, func(entry *model.SyncQueueEntry) {
-		if len(fileNames) > 0 && (entry.CatalogOnly || len(entry.FileNames) > 0) {
-			seen := make(map[string]bool, len(entry.FileNames))
-			for _, n := range entry.FileNames {
-				seen[n] = true
-			}
-			for _, n := range fileNames {
-				if !seen[n] {
-					entry.FileNames = append(entry.FileNames, n)
-				}
-			}
-			entry.CatalogOnly = false
-		}
-		entryCopy := *entry
-		merged = &entryCopy
-	})
-	if err != nil {
-		return nil, err
-	}
-	if updated {
-		c.notifier()
-		return merged, nil
-	}
-
-	syncEntry := &model.SyncQueueEntry{
-		CameraID:         cameraID,
-		QueuedAt:         time.Now(),
-		Priority:         SyncPriorityManual,
-		CurrentOperation: "Waiting to start",
-		FileNames:        fileNames,
-		CatalogOnly:      len(fileNames) == 0,
-	}
-	if err := c.db.AddSyncQueueEntry(syncEntry); err != nil {
-		return nil, fmt.Errorf("failed to queue media download: %w", err)
-	}
-	c.log.Info("Media download queued", "camera", camera.Camera.Name, "files", len(fileNames), "catalog_only", syncEntry.CatalogOnly)
-	c.notifier()
-	return syncEntry, nil
-}
-
-// CancelSync cancels an ongoing sync operation and removes the camera from the sync queue
-func (c *Coordinator) CancelSync(cameraID string) error {
-	camera, found := c.db.GetCameraByID(cameraID)
-	if !found {
-		return fmt.Errorf("%w: %s", model.ErrCameraNotFound, cameraID)
-	}
-
-	c.mutex.Lock()
-	task, exists := c.activeTasks[cameraID]
-	if exists {
-		if task.Cancel != nil {
-			task.Cancel()
-		}
-		delete(c.activeTasks, cameraID)
-	}
-	c.mutex.Unlock()
-
-	_ = c.db.RemoveSyncQueueEntry(cameraID)
-	_ = c.db.UpdateCameraSyncingStatusByID(cameraID, false)
-	c.log.Info("Sync cancelled", camera.LogAttrs()...)
-	c.notifier()
-
-	return nil
-}
-
 // syncRun carries state across the steps of one camera sync.
 type syncRun struct {
-	task        *SyncTask
-	camera      *model.CameraWithState
-	bleAddress  string
-	config      model.Config
-	ctx         context.Context // task ctx bounded by syncOverallTimeout
-	downloadCtx context.Context // ctx bounded by downloadTimeout
-	wifi        wifiClient
-	folder      string
-	downloaded  int
-	cleanups    []func()
+	task       *SyncTask
+	camera     *model.CameraWithState
+	bleAddress string
+	config     model.Config
+	wifi       wifiClient
+	folder     string
+	media      []wifi.MediaFile  // the card's full list
+	names      map[string]string // local file name by camera path
+	baseline   *cardState        // the card just before media was listed
+	downloaded int
+	cleanups   []func()
 	// session is the history record being built; files and phases are
 	// mirrored into the queue entry as they change and copied here at
 	// the end, so a cancel that drops the entry loses nothing.
 	session *model.SyncSession
 	files   []model.SyncFile
 	phases  []model.SyncPhaseTiming
+	// in a row; written by the keep-alive goroutine
+	missedKeepAlives atomic.Int32
 }
 
 // cleanup registers teardown to run when the sync ends, in reverse order.
@@ -377,6 +191,15 @@ func (r *syncRun) finish(outcome model.SyncOutcome, errMsg string) {
 	r.session.Outcome = outcome
 	r.session.Error = errMsg
 }
+
+// stepError carries a message for the user more precise than the step's own.
+type stepError struct {
+	msg string
+	err error
+}
+
+func (e stepError) Error() string { return e.err.Error() }
+func (e stepError) Unwrap() error { return e.err }
 
 // errCatalogOnly ends a catalog-only run successfully after the catalog step.
 var errCatalogOnly = errors.New("catalog refreshed, no download requested")
@@ -397,18 +220,9 @@ type syncStep struct {
 func (c *Coordinator) PerformCameraSync(task *SyncTask) {
 	defer func() {
 		<-c.syncSem
-		// Only clean up if this goroutine still owns the task (CancelSync may have already claimed it)
-		c.mutex.Lock()
-		_, stillActive := c.activeTasks[task.CameraID]
-		if stillActive {
-			delete(c.activeTasks, task.CameraID)
-		}
-		c.mutex.Unlock()
-		if stillActive {
-			_ = c.db.UpdateCameraSyncingStatusByID(task.CameraID, false)
-			_ = c.db.RemoveSyncQueueEntry(task.CameraID)
-		}
+		c.releaseTask(task)
 		c.notifier()
+		c.Wake()
 	}()
 
 	c.log.Info("Sync started", "camera_id", task.CameraID, "camera", task.CameraName, "ble_addr", task.BLEAddress)
@@ -427,16 +241,12 @@ func (c *Coordinator) PerformCameraSync(task *SyncTask) {
 			"old", task.BLEAddress, "new", bleAddress)
 	}
 
-	syncCtx, cancel := context.WithTimeout(task.Ctx, syncOverallTimeout)
-	defer cancel()
-
 	started := time.Now()
 	run := &syncRun{
 		task:       task,
 		camera:     camera,
 		bleAddress: bleAddress,
 		config:     c.db.GetConfig(),
-		ctx:        syncCtx,
 		session: &model.SyncSession{
 			ID:        fmt.Sprintf("%s-%d", task.CameraID, started.UnixMilli()),
 			CameraID:  task.CameraID,
@@ -444,9 +254,7 @@ func (c *Coordinator) PerformCameraSync(task *SyncTask) {
 			Selection: task.CatalogOnly || len(task.FileNames) > 0,
 		},
 	}
-	_, _ = c.db.MutateSyncQueueEntry(task.CameraID, func(entry *model.SyncQueueEntry) {
-		entry.StartedAt = started
-	})
+	c.updateEntry(task, func(entry *model.SyncQueueEntry) { entry.StartedAt = started })
 	defer func() {
 		for i := len(run.cleanups) - 1; i >= 0; i-- {
 			run.cleanups[i]()
@@ -459,28 +267,33 @@ func (c *Coordinator) PerformCameraSync(task *SyncTask) {
 	if sessionErr != nil {
 		c.updateProgress(task, "Camera busy", 0)
 		c.log.Warn("Sync could not acquire BLE session", "camera", task.CameraName, "err", sessionErr)
-		_ = c.db.SetLastSyncErrorByID(task.CameraID, "Camera busy with another operation")
+		c.setSyncError(task, "Camera busy with another operation")
 		run.finish(model.SyncOutcomeFailed, "Camera busy with another operation")
+		if task.isFull() {
+			c.scheduleRetry(task.CameraID)
+		}
 		return
 	}
 	defer release()
 
 	steps := []syncStep{
+		// First, before waking the camera for a library that is not there
+		{"Checking the library folder", 5, "Library folder not available", model.SyncPhaseConnect, c.stepPrepareFolders},
 		{"Connecting via BLE", 10, "BLE connection failed", model.SyncPhaseConnect, c.stepConnectBLE},
 		{"Checking for changes", 15, "", model.SyncPhaseConnect, c.stepSkipIfClean},
 		{"Waiting for camera to be idle", 20, "Camera busy or recording", model.SyncPhaseConnect, c.stepWaitIdle},
 		{"Waiting for camera WiFi AP", 25, "", model.SyncPhaseLink, c.stepWaitAP},
 		{"Connecting to WiFi", 30, "WiFi connection failed", model.SyncPhaseLink, c.stepConnectWiFi},
 		{"Waiting for GoPro API", 40, "GoPro API unreachable", model.SyncPhaseLink, c.stepAwaitAPI},
-		{"Preparing download", 50, "Failed to create destination folder", model.SyncPhaseCatalog, c.stepPrepareFolders},
-		{"Updating media catalog", 55, "", model.SyncPhaseCatalog, c.stepCatalog},
+		{"Updating media catalog", 55, "Could not read the camera's media list", model.SyncPhaseCatalog, c.stepCatalog},
 		{"Downloading media", 60, "Media download failed", model.SyncPhaseTransfer, c.stepDownload},
+		{"Updating thumbnails", 99, "", model.SyncPhaseTransfer, c.stepThumbnails},
 	}
 	run.session.StepCount = int32(len(steps))
 
 	for i, step := range steps {
 		run.session.StepIndex = int32(i + 1)
-		_, _ = c.db.MutateSyncQueueEntry(task.CameraID, func(entry *model.SyncQueueEntry) {
+		c.updateEntry(task, func(entry *model.SyncQueueEntry) {
 			entry.StepIndex = int32(i + 1)
 			entry.StepCount = int32(len(steps))
 		})
@@ -491,7 +304,7 @@ func (c *Coordinator) PerformCameraSync(task *SyncTask) {
 			continue
 		}
 		if errors.Is(err, errCatalogOnly) {
-			_ = c.db.SetLastSyncErrorByID(task.CameraID, "")
+			c.setSyncError(task, "")
 			c.log.Info("Media catalog refreshed, no download requested", "camera", task.CameraName)
 			run.finish(model.SyncOutcomeCatalogRefreshed, "")
 			return
@@ -501,7 +314,8 @@ func (c *Coordinator) PerformCameraSync(task *SyncTask) {
 			// The progress label is streamed before the defer removes the
 			// entry; the frontend turns it into a toast.
 			_ = c.db.MarkCameraSyncedByID(task.CameraID)
-			_ = c.db.SetLastSyncErrorByID(task.CameraID, "")
+			c.setSyncError(task, "")
+			c.clearRetry(task.CameraID)
 			c.updateProgress(task, "Already up to date", 100)
 			c.log.Info("Camera already up to date, WiFi skipped", camera.LogAttrs()...)
 			run.finish(model.SyncOutcomeUpToDate, "")
@@ -516,38 +330,60 @@ func (c *Coordinator) PerformCameraSync(task *SyncTask) {
 		if failMsg == "" {
 			failMsg = "Sync failed"
 		}
-		if errors.Is(err, context.DeadlineExceeded) {
-			failMsg = "Sync timed out"
+		var detailed stepError
+		if errors.As(err, &detailed) {
+			failMsg = detailed.msg
 		}
 		if errors.Is(err, ble.ErrBondRejected) {
 			// HERO13 post-boot window: the bond is healthy, the camera is
 			// not serving it yet. Never forget the bond here: forget plus
 			// re-pair grows the camera's bond store until that window
-			// swallows every connect. The sync retries on a later trigger.
-			failMsg = "Camera not ready, sync will retry"
+			// swallows every connect.
+			failMsg = "Camera not ready, try again in a minute"
+			if task.isFull() {
+				failMsg = "Camera not ready, sync will retry"
+			}
 			c.log.Warn("Camera refused stored bond, sync deferred", camera.LogAttrs()...)
 		}
 		c.updateProgress(task, failMsg, step.percent)
 		c.log.Error("Sync failed", append(camera.LogAttrs(), "step", step.label, "err", err)...)
-		_ = c.db.SetLastSyncErrorByID(task.CameraID, failMsg)
+		c.setSyncError(task, failMsg)
 		run.session.FailedStep = step.label
 		run.finish(model.SyncOutcomeFailed, failMsg)
+		if task.isFull() {
+			c.scheduleRetry(task.CameraID)
+		}
 		return
 	}
 
-	// Finalize - defer handles IsSyncing=false, queue cleanup, and notification.
 	// A selection download is partial by definition: the camera is not
 	// "synced", so the auto-sync eligibility must stay untouched.
-	if len(task.FileNames) == 0 {
+	if task.isFull() {
 		_ = c.db.MarkCameraSyncedByID(task.CameraID)
 		c.storeSyncedBaseline(run)
+		c.clearRetry(task.CameraID)
 	}
-	_ = c.db.SetLastSyncErrorByID(task.CameraID, "")
+	c.setSyncError(task, "")
 	// Streamed before the defer removes the entry; the frontend turns the
 	// label into a success toast, like the up-to-date skip above.
 	c.updateProgress(task, "Sync complete", 100)
 	c.log.Info("Camera synced", append(camera.LogAttrs(), "files", run.downloaded)...)
 	run.finish(model.SyncOutcomeComplete, "")
+}
+
+// isFull reports a date-window sync, the only kind that makes a camera
+// "synced" and the only kind worth repeating on its own.
+func (t *SyncTask) isFull() bool {
+	return !t.CatalogOnly && len(t.FileNames) == 0
+}
+
+// setSyncError records the camera's sync health. Only full syncs speak for
+// it: a failed selection is in the history, and a good one must not hide that
+// the last full sync failed.
+func (c *Coordinator) setSyncError(task *SyncTask, msg string) {
+	if task.isFull() {
+		_ = c.db.SetLastSyncErrorByID(task.CameraID, msg)
+	}
 }
 
 // startPhase closes the running phase timing and opens the next one when
@@ -563,7 +399,7 @@ func (c *Coordinator) startPhase(r *syncRun, phase model.SyncPhase) {
 	}
 	r.phases = append(r.phases, model.SyncPhaseTiming{Phase: phase, StartedAt: now})
 	phases := append([]model.SyncPhaseTiming(nil), r.phases...)
-	_, _ = c.db.MutateSyncQueueEntry(r.task.CameraID, func(entry *model.SyncQueueEntry) {
+	c.updateEntry(r.task, func(entry *model.SyncQueueEntry) {
 		entry.Phase = phase
 		entry.Phases = phases
 	})
@@ -595,13 +431,20 @@ func (c *Coordinator) recordSession(r *syncRun) {
 
 // stepConnectBLE connects, arranges disconnect, and starts the keep-alive.
 func (c *Coordinator) stepConnectBLE(r *syncRun) error {
-	if err := c.bleOperation(r.ctx, func() error {
+	if err := c.bleOperation(r.task.Ctx, func() error {
 		return c.ble.Connect(r.bleAddress)
 	}); err != nil {
+		if errors.Is(err, ble.ErrBluetoothUnavailable) {
+			return stepError{"Bluetooth is off on this computer", err}
+		}
+		if errors.Is(err, ble.ErrNoAnswer) {
+			return stepError{"No answer over Bluetooth. Is the camera on and nearby?", err}
+		}
 		return err
 	}
 
 	r.cleanup(func() {
+		_ = c.db.MarkCameraSeen(r.task.CameraID)
 		// Fresh ctx: teardown must run even after cancel or timeout,
 		// otherwise the camera stays awake with the AP up.
 		ctx, cancel := context.WithTimeout(context.Background(), teardownTimeout)
@@ -614,7 +457,7 @@ func (c *Coordinator) stepConnectBLE(r *syncRun) error {
 	})
 
 	// Keep camera awake during the entire sync
-	kaCtx, kaCancel := context.WithCancel(r.ctx)
+	kaCtx, kaCancel := context.WithCancel(r.task.Ctx)
 	r.cleanup(kaCancel)
 	go func() {
 		ticker := time.NewTicker(keepAliveInterval)
@@ -625,7 +468,10 @@ func (c *Coordinator) stepConnectBLE(r *syncRun) error {
 				return
 			case <-ticker.C:
 				if err := c.ble.KeepAlive(r.bleAddress); err != nil {
+					r.missedKeepAlives.Add(1)
 					c.log.Debug("Keep-alive failed", "camera", r.task.CameraName, "err", err)
+				} else {
+					r.missedKeepAlives.Store(0)
 				}
 			}
 		}
@@ -641,7 +487,7 @@ func (c *Coordinator) stepConnectBLE(r *syncRun) error {
 // no-op may skip it.
 func (c *Coordinator) stepSkipIfClean(r *syncRun) error {
 	// Explicit requests always get the WiFi cycle
-	if r.task.CatalogOnly || len(r.task.FileNames) > 0 {
+	if !r.task.isFull() {
 		return nil
 	}
 	if r.camera.Status.LastSyncError != "" || r.camera.Status.LastSynced.IsZero() {
@@ -655,22 +501,42 @@ func (c *Coordinator) stepSkipIfClean(r *syncRun) error {
 		return nil
 	}
 
-	items, updatedAt, err := ReadCatalog(filepath.Join(r.config.DestinationFolder, r.camera.Camera.WiFiSSID))
+	folder := filepath.Join(r.config.DestinationFolder, r.camera.Camera.WiFiSSID)
+	if !catalogComplete(folder) {
+		return nil
+	}
+	items, updatedAt, err := ReadCatalog(folder)
 	if err != nil || updatedAt.IsZero() {
 		return nil
 	}
-	days := int(r.config.DaysThreshold)
-	if days <= 0 {
-		days = 7 // mirror DownloadVideos's default window
-	}
-	cutoff := time.Now().AddDate(0, 0, -days)
+	cutoff := wifi.WindowStart(int(r.config.DaysThreshold))
 	for _, item := range items {
 		if item.CreatedAt.After(cutoff) && !item.Downloaded {
 			return nil
 		}
 	}
 
-	statuses, err := c.ble.QueryStatuses(r.bleAddress, []byte{
+	// Exact match against the last-sync snapshot, free space included: any
+	// new file on the card changes free KB, so equality means the card is
+	// untouched since the last completed sync.
+	card := c.readCardState(r.bleAddress)
+	if card == nil || *card != (cardState{md.SyncedNumPhotos, md.SyncedNumVideos, md.SyncedSpaceKB}) {
+		return nil
+	}
+	return errUpToDate
+}
+
+// cardState is what BLE can tell about the card's content.
+type cardState struct {
+	photos  int32
+	videos  int32
+	spaceKB int64
+}
+
+// readCardState returns nil on any missing or sentinel value (HERO13 shortly
+// after wake).
+func (c *Coordinator) readCardState(bleAddress string) *cardState {
+	statuses, err := c.ble.QueryStatuses(bleAddress, []byte{
 		ble.StatusNumTotalPhotos, ble.StatusNumTotalVideos, ble.StatusSDCardRemainingKB,
 	})
 	if err != nil {
@@ -682,38 +548,26 @@ func (c *Coordinator) stepSkipIfClean(r *syncRun) error {
 	if !photosOK || !videosOK || !spaceOK {
 		return nil
 	}
-	// Exact match against the last-sync snapshot, free space included: any
-	// new file on the card changes free KB, so equality means the card is
-	// untouched since the last completed sync.
-	if photos != md.SyncedNumPhotos || videos != md.SyncedNumVideos || space != md.SyncedSpaceKB {
-		return nil
-	}
-	return errUpToDate
+	return &cardState{photos, videos, space}
 }
 
-// storeSyncedBaseline snapshots the camera-side state the library now
-// mirrors, over the still-open BLE connection. Sentinel or missing values
-// (HERO13 shortly after wake) leave no baseline, so the next sync does the
-// full verify instead of a wrong skip.
+// storeSyncedBaseline records the card state the library now mirrors. The
+// snapshot predates the media list: a clip shot during the download must
+// still read as new. Without a snapshot the card is read now, and without
+// that the next sync does the full verify instead of a wrong skip.
 func (c *Coordinator) storeSyncedBaseline(r *syncRun) {
-	statuses, err := c.ble.QueryStatuses(r.bleAddress, []byte{
-		ble.StatusNumTotalPhotos, ble.StatusNumTotalVideos, ble.StatusSDCardRemainingKB,
-	})
-	if err != nil {
-		c.log.Debug("Baseline query failed, next sync will verify fully", "camera", r.task.CameraName, "err", err)
-		return
+	card := r.baseline
+	if card == nil {
+		card = c.readCardState(r.bleAddress)
 	}
-	photos, photosOK := statusValue(statuses, ble.StatusNumTotalPhotos)
-	videos, videosOK := statusValue(statuses, ble.StatusNumTotalVideos)
-	space, spaceOK := statusValue64(statuses, ble.StatusSDCardRemainingKB)
-	if !photosOK || !videosOK || !spaceOK || space <= 0 {
+	if card == nil || card.spaceKB <= 0 {
 		c.log.Debug("Baseline unavailable, next sync will verify fully", "camera", r.task.CameraName)
 		return
 	}
 	_ = c.db.UpdateCameraByID(r.task.CameraID, func(cs *model.CameraWithState) {
-		cs.Metadata.SyncedNumPhotos = photos
-		cs.Metadata.SyncedNumVideos = videos
-		cs.Metadata.SyncedSpaceKB = space
+		cs.Metadata.SyncedNumPhotos = card.photos
+		cs.Metadata.SyncedNumVideos = card.videos
+		cs.Metadata.SyncedSpaceKB = card.spaceKB
 	})
 }
 
@@ -753,8 +607,8 @@ func (c *Coordinator) stepWaitIdle(r *syncRun) error {
 		}
 		logging.Trace(c.log, "Camera busy or encoding, waiting", "ble_addr", r.bleAddress)
 		select {
-		case <-r.ctx.Done():
-			return r.ctx.Err()
+		case <-r.task.Ctx.Done():
+			return r.task.Ctx.Err()
 		case <-time.After(idleWaitPoll):
 		}
 	}
@@ -781,84 +635,113 @@ func (c *Coordinator) stepWaitAP(r *syncRun) error {
 func (c *Coordinator) stepConnectWiFi(r *syncRun) error {
 	r.wifi = c.wifiFactory()
 
-	wifiCtx, cancel := context.WithTimeout(r.ctx, time.Duration(r.config.ConnectTimeoutSeconds)*time.Second)
-	defer cancel()
-
-	if err := r.wifi.Connect(wifiCtx, r.camera.Camera.WiFiSSID, r.camera.Camera.WiFiPassword); err != nil {
-		return err
-	}
-	c.log.Info("WiFi connected to camera", "camera", r.camera.Camera.Name, "ssid", r.camera.Camera.WiFiSSID)
-
+	// Before joining: a join cut short can still go through afterwards, and
+	// would leave the computer on the camera's network
 	r.cleanup(func() {
 		if err := r.wifi.Disconnect(); err != nil {
 			c.log.Warn("Failed to disconnect from WiFi", "camera", r.task.CameraName, "err", err)
 		}
 	})
+
+	wifiCtx, cancel := context.WithTimeout(r.task.Ctx, time.Duration(max(r.config.ConnectTimeoutSeconds, minWiFiTimeoutSeconds))*time.Second)
+	defer cancel()
+
+	if err := r.wifi.Connect(wifiCtx, r.camera.Camera.WiFiSSID, r.camera.Camera.WiFiPassword); err != nil {
+		if errors.Is(err, wifi.ErrRadioOff) {
+			return stepError{"WiFi is off on this computer, turn it on to sync", err}
+		}
+		return err
+	}
+	c.log.Info("WiFi connected to camera", "camera", r.camera.Camera.Name, "ssid", r.camera.Camera.WiFiSSID)
+
 	return nil
 }
 
 // stepAwaitAPI polls until the GoPro HTTP API answers.
 func (c *Coordinator) stepAwaitAPI(r *syncRun) error {
 	for attempt := 1; ; attempt++ {
-		_, err := r.wifi.GetCameraStatus(r.ctx)
+		_, err := r.wifi.GetCameraStatus(r.task.Ctx)
 		if err == nil {
 			c.log.Debug("GoPro HTTP API reachable", "camera", r.task.CameraName, "attempt", attempt)
 			return nil
 		}
 		if attempt == apiReadyAttempts {
+			// What macOS answers for a network the user did not allow
+			if runtime.GOOS == "darwin" && errors.Is(err, syscall.EHOSTUNREACH) {
+				return stepError{"macOS keeps Dropz off the camera's network. Allow it in System Settings, Privacy & Security, Local Network", err}
+			}
 			return fmt.Errorf("GoPro API not reachable after %d attempts: %w", attempt, err)
 		}
 		c.log.Debug("GoPro API not ready", "camera", r.task.CameraName, "attempt", attempt, "max", apiReadyAttempts, "err", err)
 		select {
-		case <-r.ctx.Done():
-			return r.ctx.Err()
+		case <-r.task.Ctx.Done():
+			return r.task.Ctx.Err()
 		case <-time.After(apiReadyDelay):
 		}
 	}
 }
 
-// stepPrepareFolders creates the destination folders and the download ctx.
+// stepPrepareFolders creates the destination folders and checks for room.
 func (c *Coordinator) stepPrepareFolders(r *syncRun) error {
 	if err := os.MkdirAll(r.config.DestinationFolder, 0755); err != nil {
-		return fmt.Errorf("cannot create destination folder %s: %w", r.config.DestinationFolder, err)
+		return stepError{"Library folder not available: " + r.config.DestinationFolder, err}
+	}
+	var fs syscall.Statfs_t
+	if err := syscall.Statfs(r.config.DestinationFolder, &fs); err == nil && fs.Bavail*uint64(fs.Bsize) < minFreeBytes {
+		return stepError{"Destination disk is full", wifi.ErrDiskFull}
 	}
 	r.folder = filepath.Join(r.config.DestinationFolder, r.camera.Camera.WiFiSSID)
 	if err := os.MkdirAll(r.folder, 0755); err != nil {
 		return fmt.Errorf("cannot create camera folder %s: %w", r.folder, err)
 	}
-
-	dctx, dcancel := context.WithTimeout(r.ctx, downloadTimeout)
-	r.downloadCtx = dctx
-	r.cleanup(dcancel)
 	return nil
 }
 
-// stepCatalog captures the media catalog + thumbnails while the WiFi link
-// is up; the media browser reads them offline later. Best effort, except
-// that a catalog-only task ends the sync here.
+// stepCatalog lists the card, and saves the list plus thumbnails for the
+// media browser to read offline.
 func (c *Coordinator) stepCatalog(r *syncRun) error {
-	if mediaFiles, listErr := r.wifi.ListMedia(r.downloadCtx); listErr != nil {
-		c.log.Warn("Media catalog refresh failed", "camera", r.task.CameraName, "err", listErr)
-	} else {
-		if err := WriteCatalog(r.folder, mediaFiles); err != nil {
-			c.log.Warn("Media catalog write failed", "camera", r.task.CameraName, "err", err)
+	r.baseline = c.readCardState(r.bleAddress)
+	for attempt := 1; ; attempt++ {
+		media, err := r.wifi.ListMedia(r.task.Ctx)
+		if err == nil {
+			r.media = media
+			break
 		}
-		refreshThumbnails(r.downloadCtx, r.wifi, r.folder, mediaFiles, c.log)
+		if attempt == mediaListAttempts {
+			return err
+		}
+		select {
+		case <-r.task.Ctx.Done():
+			return r.task.Ctx.Err()
+		case <-time.After(apiReadyDelay):
+		}
 	}
+	r.names = wifi.LocalNames(r.folder, r.media)
+	if err := WriteCatalog(r.folder, r.media); err != nil {
+		c.log.Warn("Media catalog write failed", "camera", r.task.CameraName, "err", err)
+	}
+	dropStaleDerived(r.folder, r.media, r.names)
 
 	if r.task.CatalogOnly {
+		_ = c.stepThumbnails(r)
 		return errCatalogOnly
 	}
 	return nil
 }
 
+// stepThumbnails comes after the clips: a full card has thousands, and they
+// are the lesser loss when the camera leaves early.
+func (c *Coordinator) stepThumbnails(r *syncRun) error {
+	refreshThumbnails(r.task.Ctx, r.wifi, r.folder, r.media, r.names, c.log)
+	return r.task.Ctx.Err()
+}
+
 // stepDownload toggles turbo when configured and downloads the media.
 func (c *Coordinator) stepDownload(r *syncRun) error {
-	// Turbo Transfer is opt-in: it is tuned for the GoPro app's parallel
-	// chunked downloads and measured slower for our single sequential
-	// stream. `ble-probe validate -wifi -speed` measures both on hardware.
+	// Opt-in: measured slower on a HERO11, with one stream and with four.
+	// `ble-probe validate -wifi -speed` measures another camera.
 	if r.config.TurboEnabled {
-		if err := r.wifi.SetTurboTransfer(r.downloadCtx, true); err != nil {
+		if err := r.wifi.SetTurboTransfer(r.task.Ctx, true); err != nil {
 			c.log.Debug("Turbo transfer not enabled", "camera", r.task.CameraName, "err", err)
 		} else {
 			r.cleanup(func() {
@@ -871,12 +754,21 @@ func (c *Coordinator) stepDownload(r *syncRun) error {
 		}
 	}
 
-	downloadedFiles, err := r.wifi.DownloadVideos(r.downloadCtx, r.folder, int(r.config.DaysThreshold), r.task.FileNames,
+	wanted := wifi.SelectMedia(r.media, r.task.FileNames, int(r.config.DaysThreshold))
+	summary, err := r.wifi.Download(r.task.Ctx, r.folder, wanted, r.names,
 		func(p wifi.DownloadProgress) { c.updateDownloadProgress(r, p) })
-	if err != nil {
+	r.downloaded = summary.Downloaded
+	switch {
+	case errors.Is(err, wifi.ErrDiskFull):
+		return stepError{"Destination disk is full", err}
+	case errors.Is(err, wifi.ErrLinkLost):
+		return stepError{"Lost the camera's WiFi during the download", err}
+	case err != nil:
 		return err
+	case summary.Failed > 0:
+		msg := fmt.Sprintf("%d of %d files failed to download", summary.Failed, summary.Failed+summary.Downloaded)
+		return stepError{msg, errors.New(msg)}
 	}
-	r.downloaded = len(downloadedFiles)
 	return nil
 }
 
@@ -910,7 +802,7 @@ func (c *Coordinator) updateDownloadProgress(r *syncRun, p wifi.DownloadProgress
 	if p.Files != nil {
 		r.files = toSyncFiles(p.Files)
 	}
-	if task.Ctx != nil && task.Ctx.Err() != nil {
+	if task.Ctx.Err() != nil {
 		return
 	}
 	percent := int32(60)
@@ -928,7 +820,7 @@ func (c *Coordinator) updateDownloadProgress(r *syncRun, p wifi.DownloadProgress
 		operation = "Downloading " + p.FileName
 	}
 	files := r.files
-	_, _ = c.db.MutateSyncQueueEntry(task.CameraID, func(entry *model.SyncQueueEntry) {
+	c.updateEntry(task, func(entry *model.SyncQueueEntry) {
 		entry.CurrentOperation = operation
 		entry.ProgressPercent = percent
 		entry.FileIndex = int32(p.FileIndex)
@@ -946,16 +838,28 @@ func (c *Coordinator) updateDownloadProgress(r *syncRun, p wifi.DownloadProgress
 	c.notifier()
 }
 
+// updateEntry changes the progress fields of a task's own entry. A cancelled
+// task has none: the camera's entry may already belong to a new request.
+func (c *Coordinator) updateEntry(task *SyncTask, mutate func(*model.SyncQueueEntry)) {
+	c.mutex.Lock()
+	defer c.mutex.Unlock()
+	if task.preview != nil {
+		mutate(task.preview)
+		return
+	}
+	if c.activeTasks[task.CameraID] == task {
+		c.db.UpdateSyncProgress(task.CameraID, mutate)
+	}
+}
+
 // updateProgress mutates only the progress fields of the queue entry.
 // Overwriting the whole entry destroyed FileNames/Priority/QueuedAt and made
 // a later selection request merge into an empty entry and get dropped.
 func (c *Coordinator) updateProgress(task *SyncTask, operation string, percent int32) {
-	if task.Ctx != nil && task.Ctx.Err() != nil {
-		// Cancelled: the queue entry may already belong to a new request
-		c.log.Debug("Skipping sync queue update for cancelled task", "camera_id", task.CameraID)
+	if task.Ctx.Err() != nil {
 		return
 	}
-	_, _ = c.db.MutateSyncQueueEntry(task.CameraID, func(entry *model.SyncQueueEntry) {
+	c.updateEntry(task, func(entry *model.SyncQueueEntry) {
 		entry.CurrentOperation = operation
 		entry.ProgressPercent = percent
 		// Byte detail belongs to the download step only; a step-level

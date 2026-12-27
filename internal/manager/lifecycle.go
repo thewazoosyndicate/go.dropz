@@ -4,7 +4,7 @@ import (
 	"time"
 
 	"github.com/dropz/dropz/internal/ble"
-	"github.com/dropz/dropz/internal/manager/discovery"
+	"github.com/dropz/dropz/internal/wifi"
 )
 
 const (
@@ -18,12 +18,29 @@ func (m *GoProManager) Start() error {
 
 	m.ResetTransientStates()
 
+	// A crash or SIGKILL mid-sync leaves the host on a camera's AP, offline
+	if err := wifi.ReleaseCameraNetworks(m.ctx); err != nil {
+		m.log.Debug("Leftover camera networks not checked", "err", err)
+	}
+
 	m.wg.Add(3)
-	go m.startBackgroundScanner()
+	go func() {
+		defer m.wg.Done()
+		m.ble.Scan(m.ctx, func(device ble.Device) {
+			m.discoveryProcessor.ProcessDiscoveredDeviceLive(device, m.notify)
+		})
+	}()
 	go m.deviceManager()
 	go m.statusCheckWorker()
 
 	return nil
+}
+
+// Cancel aborts running work without waiting for its teardown. Called before
+// the gRPC server drains, so an RPC blocked on ffmpeg or a pairing returns
+// instead of holding the drain open.
+func (m *GoProManager) Cancel() {
+	m.cancel()
 }
 
 // Stop stops the GoPro manager service
@@ -35,8 +52,8 @@ func (m *GoProManager) Stop() {
 	// the link out from under live downloads and skipped the .partial
 	// cleanup. ble.Stop last closes whatever connections remain.
 	m.cancel()
+	m.wg.Wait() // first: the device manager is what starts syncs
 	m.syncCoordinator.Wait()
-	m.wg.Wait()
 	_ = m.ble.Stop()
 
 	m.log.Info("GoPro manager stopped")
@@ -84,10 +101,18 @@ func (m *GoProManager) deviceManager() {
 			if m.db.GetConfig().StatusCheckIntervalSeconds > 0 {
 				m.enqueueStatusChecks()
 			}
-		case <-m.immediateSyncTrigger:
-			m.log.Debug("Immediate sync triggered - processing sync queue")
+		case <-m.syncCoordinator.Wakeups():
 			m.syncCoordinator.ProcessSyncQueue()
 		case <-unreachableTicker.C:
+			if !m.ble.CanJudgeAbsence() {
+				continue
+			}
+			// A connected camera stops advertising, so silence proves nothing
+			for _, cs := range m.db.GetAllCameras() {
+				if m.ble.IsConnected(cs.Camera.BLEAddress) {
+					_ = m.db.MarkCameraSeen(cs.Camera.ID)
+				}
+			}
 			config := m.db.GetConfig()
 			timeout := time.Duration(config.InactivityTimeoutSeconds) * time.Second
 			m.discoveryProcessor.MarkUnreachableDevicesBackground(timeout, m.notify)
@@ -108,20 +133,4 @@ func (m *GoProManager) statusCheckWorker() {
 			m.checkSingleCameraStatusByID(cameraID)
 		}
 	}
-}
-
-// startBackgroundScanner starts the background scanner
-func (m *GoProManager) startBackgroundScanner() {
-	defer m.wg.Done()
-	if !m.ble.Available() {
-		// Already warned once at construction; this is just the consequence
-		m.log.Debug("Background scanner disabled, bluetooth unavailable")
-		return
-	}
-	config := m.db.GetConfig()
-	scanInterval := time.Duration(config.ScanIntervalSeconds) * time.Second
-	scanner := discovery.NewScanner(m.ble, m.log, scanInterval)
-	scanner.StartBackgroundScanner(m.ctx, func(device ble.Device) {
-		m.discoveryProcessor.ProcessDiscoveredDeviceLive(device, m.notify)
-	})
 }

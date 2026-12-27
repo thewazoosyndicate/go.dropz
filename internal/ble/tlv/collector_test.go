@@ -36,7 +36,6 @@ func longMessage(t *testing.T) []byte {
 func TestCollectorReassemblesWrappingMessage(t *testing.T) {
 	msg := longMessage(t)
 	fc := NewFragmentCollector(time.Second)
-	defer fc.Stop()
 
 	var got *TLVMessage
 	for i, pkt := range packetize(BuildTLVPackets(msg)) {
@@ -64,7 +63,6 @@ func TestCollectorReassemblesWrappingMessage(t *testing.T) {
 func TestCollectorSurvivesDuplicatedPackets(t *testing.T) {
 	msg := longMessage(t)
 	fc := NewFragmentCollector(time.Second)
-	defer fc.Stop()
 
 	var got *TLVMessage
 	for _, pkt := range packetize(BuildTLVPackets(msg)) {

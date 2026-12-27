@@ -37,8 +37,7 @@ type GoProManager struct {
 	pairingMu sync.Mutex
 
 	// Channels for the deviceManager select loop
-	immediateSyncTrigger chan struct{}
-	statusCheckRequest   chan string
+	statusCheckRequest chan string
 
 	// Component managers
 	syncCoordinator    *syncer.Coordinator
@@ -59,20 +58,33 @@ func NewGoProManager(dbPath, destinationDir string, log *slog.Logger, logLevel *
 		return nil, fmt.Errorf("failed to initialize database: %w", err)
 	}
 
-	// Enable BLE adapter directly (not in goroutine - required by platform BLE stacks).
-	// Failure is not fatal: the library and config stay usable without Bluetooth,
-	// and CI runners have no adapter at all.
-	adapter := bluetooth.DefaultAdapter
-	if adapter != nil {
-		if err := adapter.Enable(); err != nil {
-			mlog.Warn("Bluetooth unavailable, camera features disabled", "err", err)
-			adapter = nil
-		}
-	} else {
-		mlog.Warn("No default Bluetooth adapter, camera features disabled")
-	}
+	// The scan loop enables it: a missing adapter must not hold up the start,
+	// and may still turn up later.
+	bleManager := ble.NewManager(bluetooth.DefaultAdapter, log)
 
-	bleManager := ble.NewManager(adapter, log)
+	// Persist the consecutive-abort counter. Held only in memory it reset on
+	// every backend restart, so the bond-reject threshold was never reached
+	// and the heuristic never once fired in practice.
+	bleManager.SetAbortsStore(
+		func(bleAddress string) int {
+			cam, found := db.FindCameraByBLEAddress(bleAddress)
+			if !found {
+				return 0
+			}
+			return cam.CameraState.Metadata.ConnectAborts
+		},
+		func(bleAddress string, count int) {
+			cam, found := db.FindCameraByBLEAddress(bleAddress)
+			if !found {
+				return
+			}
+			_ = db.UpdateCameraByID(cam.CameraState.Camera.ID, func(cs *model.CameraWithState) {
+				cs.Metadata.ConnectAborts = count
+			})
+		},
+	)
+
+	bleManager.SetClockPolicy(func() bool { return db.GetConfig().SetTimeEnabled })
 
 	// Set up metadata update callback to update database whenever camera connects
 	bleManager.SetMetadataCallback(func(metadata ble.CameraMetadata) {
@@ -87,10 +99,13 @@ func NewGoProManager(dbPath, destinationDir string, log *slog.Logger, logLevel *
 				cs.Camera.WiFiSSID = metadata.WiFiSSID
 				cs.Camera.WiFiPassword = metadata.WiFiPassword
 			}
-			cs.Metadata.Model = metadata.ModelName
-			cs.Metadata.ModelID = metadata.ModelID
-			cs.Metadata.FirmwareVersion = metadata.FirmwareVersion
-			cs.Metadata.SerialNumber = metadata.SerialNumber
+			// A pairing connect reads no hardware info; keep what we know
+			if metadata.SerialNumber != "" {
+				cs.Metadata.Model = metadata.ModelName
+				cs.Metadata.ModelID = metadata.ModelID
+				cs.Metadata.FirmwareVersion = metadata.FirmwareVersion
+				cs.Metadata.SerialNumber = metadata.SerialNumber
+			}
 			if metadata.BatteryLevel > 0 {
 				cs.Metadata.BatteryLevel = int32(metadata.BatteryLevel)
 			}
@@ -112,14 +127,13 @@ func NewGoProManager(dbPath, destinationDir string, log *slog.Logger, logLevel *
 	}
 
 	manager := &GoProManager{
-		ctx:                  ctx,
-		cancel:               cancel,
-		ble:                  bleManager,
-		db:                   db,
-		log:                  mlog,
-		logLevel:             logLevel,
-		immediateSyncTrigger: make(chan struct{}, 1),
-		statusCheckRequest:   make(chan string, 8),
+		ctx:                ctx,
+		cancel:             cancel,
+		ble:                bleManager,
+		db:                 db,
+		log:                mlog,
+		logLevel:           logLevel,
+		statusCheckRequest: make(chan string, 8),
 	}
 
 	// Armed preview sessions are view-scoped intent (the camera's library
@@ -136,6 +150,8 @@ func NewGoProManager(dbPath, destinationDir string, log *slog.Logger, logLevel *
 	manager.syncCoordinator = syncer.NewCoordinator(ctx, db, bleManager, log, manager.notify, manager.BLEOperation, nil)
 	manager.discoveryProcessor = discovery.NewProcessor(db, log)
 	manager.pairingManager = pairing.NewManager(ctx, db, bleManager, log, manager.BLEOperation, manager.notify)
+
+	bleManager.SetAdapterCallback(manager.notify)
 
 	// Handle real-time status push notifications from camera (battery level)
 	bleManager.SetStatusCallback(func(bleAddress string, statusID byte, value []byte) {
@@ -191,6 +207,11 @@ func NewGoProManager(dbPath, destinationDir string, log *slog.Logger, logLevel *
 
 	// Trigger BLE status check when a managed camera reappears
 	manager.discoveryProcessor.SetOnCameraReappeared(func(cameraID string, wasGoneFor time.Duration) {
+		// A status check first would cost the waiting sync its own connection
+		if manager.syncCoordinator.Waiting(cameraID) {
+			manager.syncCoordinator.Wake()
+			return
+		}
 		if !db.GetConfig().CheckOnReturn {
 			return
 		}
@@ -230,6 +251,12 @@ func (m *GoProManager) GetDiscoveredCameras() []*model.DiscoveredCamera {
 	return m.db.GetCamerasForDiscoveredPool()
 }
 
+// BluetoothProblem says in words for the user why no camera can be reached;
+// empty when Bluetooth works.
+func (m *GoProManager) BluetoothProblem() string {
+	return m.ble.AdapterProblem()
+}
+
 // GetManagedCameras returns cameras in the Managed pool
 func (m *GoProManager) GetManagedCameras() []*model.ManagedCamera {
 	return m.db.GetCamerasForManagedPool()
@@ -237,7 +264,7 @@ func (m *GoProManager) GetManagedCameras() []*model.ManagedCamera {
 
 // GetSyncQueue returns the current sync queue
 func (m *GoProManager) GetSyncQueue() []*model.SyncQueueEntry {
-	return m.db.GetSyncQueue()
+	return m.syncCoordinator.Queue()
 }
 
 // GetGroups returns all groups
@@ -305,6 +332,7 @@ func (m *GoProManager) UnmanageCamera(cameraID string) error {
 		return fmt.Errorf("%w: %s", model.ErrCameraNotFound, cameraID)
 	}
 
+	_ = m.syncCoordinator.CancelSync(cameraID)
 	_ = m.db.UpdateCameraByID(cameraID, func(cs *model.CameraWithState) {
 		cs.Status.IsManaged = false
 	})
@@ -329,11 +357,12 @@ func (m *GoProManager) ForgetCamera(cameraID string) error {
 	if err := m.ble.ForgetDevice(cs.Camera.BLEAddress); err != nil {
 		m.log.Warn("Failed to remove bond", append(cs.LogAttrs(), "err", err)...)
 	}
+	_ = m.syncCoordinator.CancelSync(cameraID)
 	_ = m.db.UpdateCameraByID(cameraID, func(cs *model.CameraWithState) {
 		cs.Status.IsManaged = false
 		cs.Status.IsPaired = false
 		cs.Status.LastSyncError = ""
-		cs.Camera.WiFiSSID = ""
+		// The SSID stays: it names the camera's library folder
 		cs.Camera.WiFiPassword = ""
 	})
 
@@ -416,19 +445,7 @@ func (m *GoProManager) PairCamera(cameraID string) (*model.ManagedCamera, error)
 
 // ForceSync adds a camera to the sync queue for immediate synchronization
 func (m *GoProManager) ForceSync(cameraID string) (*model.SyncQueueEntry, error) {
-	syncEntry, err := m.syncCoordinator.ForceSync(cameraID)
-	if err != nil {
-		return nil, err
-	}
-
-	select {
-	case m.immediateSyncTrigger <- struct{}{}:
-		m.log.Debug("Immediate sync trigger sent for manual sync request")
-	default:
-		m.log.Debug("Immediate sync trigger channel full, sync will be picked up by next cycle")
-	}
-
-	return syncEntry, nil
+	return m.syncCoordinator.ForceSync(cameraID)
 }
 
 // CancelSync cancels an ongoing sync operation and removes the camera from the sync queue
@@ -459,6 +476,6 @@ func (m *GoProManager) SetCameraAlias(cameraID, alias string) (*model.CameraWith
 
 // GetVideosByCamera scans the download library; the syncer package owns the
 // on-disk layout, so the scan lives there.
-func (m *GoProManager) GetVideosByCamera(cameraID string, startDate, endDate time.Time, limit, offset int) ([]*model.VideoFile, int) {
+func (m *GoProManager) GetVideosByCamera(cameraID string, startDate, endDate time.Time, limit, offset int) ([]*model.VideoFile, int, error) {
 	return m.syncCoordinator.GetVideosByCamera(cameraID, startDate, endDate, limit, offset)
 }

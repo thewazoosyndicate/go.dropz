@@ -8,7 +8,7 @@ func TestNewMediaCount(t *testing.T) {
 		md   CameraMetadata
 		want int32
 	}{
-		{"no baseline", CameraMetadata{NumPhotos: 5, NumVideos: 5}, 0},
+		{"never synced", CameraMetadata{NumPhotos: 5, NumVideos: 5}, 10},
 		{"clean", CameraMetadata{NumPhotos: 5, NumVideos: 5, SyncedNumPhotos: 5, SyncedNumVideos: 5, SyncedSpaceKB: 1}, 0},
 		{"new clips", CameraMetadata{NumPhotos: 6, NumVideos: 7, SyncedNumPhotos: 5, SyncedNumVideos: 5, SyncedSpaceKB: 1}, 3},
 		{"deleted on camera", CameraMetadata{NumPhotos: 1, NumVideos: 1, SyncedNumPhotos: 5, SyncedNumVideos: 5, SyncedSpaceKB: 1}, 0},

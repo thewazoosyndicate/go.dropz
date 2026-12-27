@@ -3,9 +3,6 @@
 
 Source: gh-pages branch of gopro/OpenGoPro, references.json at the site root.
 Usage: python3 scripts/gen_settings_table.py /path/to/references.json > internal/ble/settings_table.go
-
-Settings with IDs above 255 need the 2-byte ID protocol (Mission 1 family)
-and are skipped; dropz speaks the 1-byte protocol.
 """
 
 import json
@@ -36,11 +33,9 @@ def main() -> None:
     print("}")
     print()
     print("// SettingDefs maps setting ID to its label data.")
-    print("var SettingDefs = map[byte]SettingDef{")
+    print("var SettingDefs = map[uint16]SettingDef{")
     for key in sorted(settings, key=int):
         sid = int(key)
-        if sid > 255:
-            continue
         s = settings[key]
         fmt_ = s.get("format", "int8ub")
         print(f'\t{sid}: {{Name: "{go_escape(s["name"])}", Format: "{fmt_}", Options: map[int64]string{{')

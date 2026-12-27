@@ -23,9 +23,8 @@ func (m *Manager) ForgetDevice(macAddress string) error {
 	if err != nil {
 		return fmt.Errorf("failed to connect to system D-Bus: %w", err)
 	}
-	devPath := "/org/bluez/hci0/dev_" + strings.ReplaceAll(macAddress, ":", "_")
 	adapter := conn.Object("org.bluez", "/org/bluez/hci0")
-	if call := adapter.Call("org.bluez.Adapter1.RemoveDevice", 0, dbus.ObjectPath(devPath)); call.Err != nil {
+	if call := adapter.Call("org.bluez.Adapter1.RemoveDevice", 0, bluezDevicePath(macAddress)); call.Err != nil {
 		return fmt.Errorf("failed to remove device: %w", call.Err)
 	}
 	m.resetConnectAborts(macAddress)

@@ -248,58 +248,45 @@ func (m *Manager) SetThirdPartyClient(macAddress string) error {
 	return nil
 }
 
-// SetLocalDateTime sets the camera's date/time with timezone and DST info.
-// Uses command 0x0F (Set Local Date Time) supported on HERO11+.
-// Falls back to 0x0D (Set Date Time) without timezone on older cameras.
+// SetLocalDateTime sets the camera's clock, with timezone where the camera
+// takes one.
 func (m *Manager) SetLocalDateTime(macAddress string, t time.Time) error {
-	_, offset := t.Zone()
-	offsetMinutes := int16(offset / 60)
-	isDST := byte(0)
-	if t.IsDST() {
-		isDST = 1
+	c := m.getConn(macAddress)
+	if c == nil {
+		return fmt.Errorf("device not connected")
 	}
-
-	year := uint16(t.Year())
-	// Length-prefixed payload: 0x0A (10 bytes) + date/time fields
-	params := []byte{
-		0x0A, // param length
-		byte(year >> 8), byte(year & 0xFF),
-		byte(t.Month()),
-		byte(t.Day()),
-		byte(t.Hour()),
-		byte(t.Minute()),
-		byte(t.Second()),
-		byte(offsetMinutes >> 8), byte(offsetMinutes & 0xFF),
-		isDST,
+	var response Response
+	var err error
+	local := hasLocalDateTime(int(c.model.Load()))
+	if local {
+		response, err = m.sendCommand(macAddress, CmdSetLocalDateTime, localDateTimeParams(t))
 	}
-
-	response, err := m.sendCommand(macAddress, CmdSetLocalDateTime, params)
+	if err == nil && (!local || response.Status != 0) {
+		response, err = m.sendCommand(macAddress, CmdSetDateTime, dateTimeParams(t))
+	}
 	if err != nil {
-		return fmt.Errorf("failed to set local date/time: %w", err)
+		return fmt.Errorf("failed to set date/time: %w", err)
 	}
-
-	if response.Status == 0x02 {
-		// Invalid parameter — camera may not support timezone variant, fall back to 0x0D
-		m.log.Debug("Falling back to Set Date Time without timezone", "ble_addr", macAddress)
-		params = []byte{
-			0x07, // param length
-			byte(year >> 8), byte(year & 0xFF),
-			byte(t.Month()),
-			byte(t.Day()),
-			byte(t.Hour()),
-			byte(t.Minute()),
-			byte(t.Second()),
-		}
-		response, err = m.sendCommand(macAddress, CmdSetDateTime, params)
-		if err != nil {
-			return fmt.Errorf("failed to set date/time: %w", err)
-		}
-	}
-
-	if response.Status != 0x00 {
+	if response.Status != 0 {
 		return fmt.Errorf("set date/time failed: status=0x%02X", response.Status)
 	}
-
-	m.log.Debug("Camera date/time set", "ble_addr", macAddress, "time", t.Format(time.RFC3339))
+	m.log.Debug("Camera date/time set", "ble_addr", macAddress, "camera_time", t.Format(time.RFC3339))
 	return nil
+}
+
+func dateTimeParams(t time.Time) []byte {
+	year := uint16(t.Year())
+	return []byte{7, byte(year >> 8), byte(year), byte(t.Month()), byte(t.Day()), byte(t.Hour()), byte(t.Minute()), byte(t.Second())}
+}
+
+func localDateTimeParams(t time.Time) []byte {
+	_, offset := t.Zone()
+	minutes := int16(offset / 60)
+	var dst byte
+	if t.IsDST() {
+		dst = 1
+	}
+	params := append(dateTimeParams(t), byte(minutes>>8), byte(minutes), dst)
+	params[0] = byte(len(params) - 1)
+	return params
 }

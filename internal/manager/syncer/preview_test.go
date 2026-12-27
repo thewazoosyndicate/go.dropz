@@ -213,3 +213,51 @@ func TestPreviewRejectsNonVideo(t *testing.T) {
 		t.Error("photo must not open a preview session")
 	}
 }
+
+// A preview used to share, and then delete, the camera's queued sync.
+func TestPreviewsKeepQueuedSync(t *testing.T) {
+	c, fw := newPreviewCoordinator(t)
+	folder := filepath.Join(c.db.GetConfig().DestinationFolder, "GP12345678")
+	if err := os.MkdirAll(folder, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(folder, "GX010001.MP4"), []byte("hevc"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if !c.RequestAutoSync("cam1") {
+		t.Fatal("auto sync refused")
+	}
+
+	if err := c.RequestPreview("cam1", "100GOPRO/GX010001.MP4"); err != nil { // local file
+		t.Fatal(err)
+	}
+	if err := c.RequestPreview("cam1", "100GOPRO/GX010002.MP4"); err != nil { // over the radio
+		t.Fatal(err)
+	}
+	c.Wait()
+
+	if fw.factoryCalls.Load() != 1 {
+		t.Errorf("wifi sessions = %d, want 1", fw.factoryCalls.Load())
+	}
+	if q := c.Queue(); len(q) != 1 || q[0].Preview || q[0].Priority != SyncPriorityAuto {
+		t.Errorf("queue = %+v, want the untouched auto sync", q)
+	}
+}
+
+func TestPreviewSessionYieldsOnlyToRunnableSync(t *testing.T) {
+	c, _ := newPreviewCoordinator(t)
+	cfg := c.db.GetConfig()
+	cfg.SyncEnabled = true
+	if err := c.db.UpdateConfig(cfg); err != nil {
+		t.Fatal(err)
+	}
+	seedCamera(t, c.db, "away", model.CameraStatus{IsManaged: true, IsPaired: true})
+	c.RequestAutoSync("away")
+	if c.syncWaiting() {
+		t.Error("a sync for an absent camera must not take the radio")
+	}
+	c.RequestAutoSync("cam1")
+	if !c.syncWaiting() {
+		t.Error("a runnable sync must be seen")
+	}
+}

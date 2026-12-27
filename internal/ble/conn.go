@@ -3,7 +3,9 @@ package ble
 import (
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/dropz/dropz/internal/ble/tlv"
@@ -36,260 +38,442 @@ func (m *Manager) beginConnecting() (release func()) {
 	}
 }
 
-// ConnectingDone returns a channel that is closed when all in-flight connect
-// attempts have finished GATT setup, or nil when none are in flight.
-// The scanner should wait on this before restarting to avoid BlueZ conflicts.
-func (m *Manager) ConnectingDone() <-chan struct{} {
+// connectingDoneCh is closed when no connect is running anymore; nil when none
+// is.
+func (m *Manager) connectingDoneCh() <-chan struct{} {
 	m.mutex.RLock()
 	defer m.mutex.RUnlock()
-	if m.connectingDone == nil {
-		return nil
-	}
 	return m.connectingDone
 }
 
-// connectAndDiscover handles the shared BLE connect + service discovery retry loop.
-// preDiscoveryHook runs after adapter.Connect() but before DiscoverServices() on each attempt
-// (used by pairing to insert D-Bus bonding). Returns the discovered services.
-// On success, the connection is stored in conns. On failure, cleanup is done.
-// Returns errAlreadyConnected (a no-op for callers) when a connection exists.
-// The caller owns the connect gate (beginConnecting) around this call.
-func (m *Manager) connectAndDiscover(macAddress string, preDiscoveryHook func(string) error) ([]bluetooth.DeviceService, time.Time, error) {
-	if m.adapter == nil {
-		return nil, time.Time{}, ErrBluetoothUnavailable
-	}
-
-	if err := validateAddress(macAddress); err != nil {
-		return nil, time.Time{}, fmt.Errorf("invalid device address: %w", err)
-	}
-
-	if m.getConn(macAddress) != nil {
-		m.log.Debug("Device already connected", "ble_addr", macAddress)
-		return nil, time.Time{}, errAlreadyConnected
-	}
-
-	connectStart := time.Now()
-
-	_ = m.StopScanning()
-	time.Sleep(ScanToConnectDelay)
-
-	addr, parseErr := parseAddress(macAddress)
-	if parseErr != nil {
-		return nil, time.Time{}, parseErr
-	}
-
-	m.log.Debug("Connecting to GoPro device", "ble_addr", macAddress)
-
-	// Retry loop: full disconnect+reconnect between attempts (BlueZ won't
-	// recover a stale GATT handle, so re-calling DiscoverServices is useless).
-	var device bluetooth.Device
-	var services []bluetooth.DeviceService
-	var connected, everConnected bool
-	var lastConnErr error
-
-	for retry := 0; retry < ServiceDiscoveryRetries; retry++ {
-		if retry > 0 {
-			m.log.Debug("Reconnecting for service discovery retry", "ble_addr", macAddress, "attempt", retry+1, "max", ServiceDiscoveryRetries)
-			if connected {
-				_ = device.Disconnect()
-				connected = false
-			}
-			m.dropConn(macAddress)
-			time.Sleep(time.Duration(retry+1) * time.Second)
-		}
-
-		var connErr error
-		device, connErr = m.adapter.Connect(addr, bluetooth.ConnectionParams{})
-		if connErr != nil {
-			// Retries at Debug; the terminal failure is returned and the
-			// caller owns the failure log
-			m.log.Debug("Connection attempt failed", "ble_addr", macAddress, "attempt", retry+1, "err", connErr)
-			lastConnErr = connErr
-			continue
-		}
-		connected = true
-		everConnected = true
-		m.log.Debug("BLE connected", "ble_addr", macAddress, "attempt", retry+1, "elapsed", time.Since(connectStart))
-
-		c := m.newConn(macAddress, &device)
-		m.mutex.Lock()
-		m.conns[macAddress] = c
-		m.mutex.Unlock()
-
-		if preDiscoveryHook != nil {
-			if hookErr := preDiscoveryHook(macAddress); hookErr != nil {
-				m.log.Warn("Pre-discovery hook failed", "ble_addr", macAddress, "err", hookErr)
-			}
-		}
-
-		time.Sleep(PostConnectDelay)
-
-		var discoverErr error
-		services, discoverErr = device.DiscoverServices(nil)
-		m.log.Debug("Service discovery result", "ble_addr", macAddress, "services", len(services), "err", discoverErr, "elapsed", time.Since(connectStart))
-
-		if discoverErr == nil && len(services) > 0 {
-			break
-		}
-		m.log.Debug("Service discovery attempt failed", "ble_addr", macAddress, "attempt", retry+1, "err", discoverErr)
-	}
-
-	if len(services) == 0 {
-		m.dropConn(macAddress)
-		if connected {
-			_ = device.Disconnect()
-		}
-		if !everConnected {
-			return nil, time.Time{}, m.connectFailure(macAddress, lastConnErr)
-		}
-		return nil, time.Time{}, fmt.Errorf("service discovery failed after %d retries", ServiceDiscoveryRetries)
-	}
-
-	m.resetConnectAborts(macAddress)
-	return services, connectStart, nil
+// gattProfile selects what one kind of session needs from the camera's GATT
+// table: which services to walk, which characteristics to cache, and which
+// to subscribe to.
+type gattProfile struct {
+	services map[string]bool
+	cache    map[string]bool
+	notify   map[string]bool
+	// preDiscovery runs after the link is up and before service discovery,
+	// on every attempt; pairing inserts its D-Bus bond here.
+	preDiscovery func(macAddress string)
+	// preSubscribe runs once characteristics can be read; an unbonded camera
+	// refuses the subscriptions that follow.
+	preSubscribe func(macAddress string) error
 }
 
-// connectFailure classifies a connect that never reached service discovery.
-// Repeated link aborts against a camera that is still advertising mean the
-// camera refused the stored bond (HERO13 post-boot window); anything else
-// stays generic.
+func uuidSet(uuids ...string) map[string]bool {
+	set := make(map[string]bool, len(uuids))
+	for _, u := range uuids {
+		set[u] = true
+	}
+	return set
+}
+
+// handoff settles who owns a connect attempt's outcome: the caller or the
+// watchdog. Exactly one side wins, so a link that comes up in the same
+// instant the watchdog fires is either delivered or torn down, never leaked.
+type handoff struct{ state atomic.Int32 }
+
+const (
+	handoffPending int32 = iota
+	handoffDelivered
+	handoffAbandoned
+)
+
+func (h *handoff) deliver() bool { return h.state.CompareAndSwap(handoffPending, handoffDelivered) }
+func (h *handoff) abandon() bool { return h.state.CompareAndSwap(handoffPending, handoffAbandoned) }
+func (h *handoff) abandoned() bool {
+	return h.state.Load() == handoffAbandoned
+}
+
+// connectResult carries one connect attempt's outcome back to its caller, or
+// to the reaper when the caller has already given up on it.
+type connectResult struct {
+	start time.Time
+	err   error
+}
+
+// connectGATT brings a camera link fully up (connect, services,
+// characteristics, subscriptions) under a watchdog. Returns
+// errAlreadyConnected, a no-op for callers, when a connection exists.
+func (m *Manager) connectGATT(macAddress string, profile gattProfile) (time.Time, error) {
+	return m.watchConnect(macAddress, ConnectWatchdog, func(h *handoff) (time.Time, error) {
+		return m.connectGATTBlocking(macAddress, profile, h)
+	})
+}
+
+// watchConnect bounds an attempt that may park in the driver forever (see
+// ConnectWatchdog). Bounding it here rather than in each caller means every
+// session type gets its session and the scanner's connect gate back, so one
+// wedged camera cannot stall the whole manager.
+func (m *Manager) watchConnect(macAddress string, timeout time.Duration, attempt func(*handoff) (time.Time, error)) (time.Time, error) {
+	// A parked attempt still owns this address inside the driver: its conn
+	// writes would satisfy a new attempt's already-connected check, and its
+	// late teardown would destroy whatever a new attempt builds. Fail fast
+	// until the reaper sees it return.
+	if m.isParked(macAddress) {
+		return time.Time{}, fmt.Errorf("%w: previous attempt still parked in the driver: %w", ErrNoAnswer, ErrConnectStalled)
+	}
+
+	var h handoff
+	ch := make(chan connectResult, 1)
+	go func() {
+		start, err := attempt(&h)
+		ch <- connectResult{start: start, err: err}
+	}()
+
+	watchdog := time.NewTimer(timeout)
+	defer watchdog.Stop()
+
+	select {
+	case r := <-ch:
+		return r.start, r.err
+	case <-watchdog.C:
+		if !h.abandon() {
+			// The attempt claimed success first; its result is on the way
+			r := <-ch
+			return r.start, r.err
+		}
+		// Parked before the caller learns anything: from here until the
+		// reaper runs, this address belongs to the abandoned goroutine. The
+		// scanner may resume against a driver still busy connecting; that
+		// noise is the accepted price of freeing the fleet.
+		m.setParked(macAddress, true)
+		m.log.Error("Connect watchdog fired, abandoning attempt",
+			"ble_addr", macAddress, "timeout", timeout)
+		go m.reapAbandonedConnect(macAddress, ch)
+		return time.Time{}, fmt.Errorf("%w: %w after %s", ErrNoAnswer, ErrConnectStalled, timeout)
+	}
+}
+
+// reapAbandonedConnect waits out an attempt the watchdog gave up on and logs
+// how it ended. The attempt tears down its own connection when it loses the
+// handoff; this only records the outcome. If the driver never returns, this
+// goroutine parks with it: one leaked goroutine per stall, the price of not
+// being able to cancel a driver call.
+func (m *Manager) reapAbandonedConnect(macAddress string, ch <-chan connectResult) {
+	r := <-ch
+	m.setParked(macAddress, false)
+	if errors.Is(r.err, errConnectAbandoned) {
+		m.log.Warn("Abandoned connect returned and was torn down", "ble_addr", macAddress)
+		return
+	}
+	m.log.Warn("Abandoned connect finished late", "ble_addr", macAddress, "err", r.err)
+}
+
+// connectGATTBlocking is the attempt itself. Each try starts from a fresh link:
+// BlueZ won't recover a stale GATT handle.
+// On success the connection is stored in conns; on failure it is cleaned up.
+// The caller owns the connect gate (beginConnecting) around this call.
+func (m *Manager) connectGATTBlocking(macAddress string, profile gattProfile, h *handoff) (time.Time, error) {
+	if !m.Available() {
+		return time.Time{}, ErrBluetoothUnavailable
+	}
+	addr, err := parseAddress(macAddress)
+	if err != nil {
+		return time.Time{}, fmt.Errorf("invalid device address: %w", err)
+	}
+	if m.getConn(macAddress) != nil {
+		m.log.Debug("Device already connected", "ble_addr", macAddress)
+		return time.Time{}, errAlreadyConnected
+	}
+
+	start := time.Now()
+	m.stopScan()
+	time.Sleep(ScanToConnectDelay)
+	m.log.Debug("Connecting to GoPro device", "ble_addr", macAddress)
+
+	var everLinked bool
+	for attempt := 1; attempt <= connectAttempts; attempt++ {
+		if attempt > 1 {
+			time.Sleep(time.Duration(attempt) * time.Second)
+		}
+		// Checked on every try: an abandoned attempt must stop fighting
+		// over the address at the first opportunity.
+		if h.abandoned() {
+			return time.Time{}, errConnectAbandoned
+		}
+
+		var linked bool
+		linked, err = m.connectOnce(macAddress, addr, profile, start)
+		everLinked = everLinked || linked
+		if err == nil {
+			// The caller is gone and released its session: handing back a
+			// live connection now would leak it.
+			if !h.deliver() {
+				m.cleanupOnError(macAddress)
+				return time.Time{}, errConnectAbandoned
+			}
+			m.resetConnectAborts(macAddress)
+			return start, nil
+		}
+		m.log.Debug("Connect attempt failed", "ble_addr", macAddress, "attempt", attempt, "max", connectAttempts, "linked", linked, "err", err)
+		if final(err) {
+			break
+		}
+	}
+
+	if everLinked || final(err) {
+		return time.Time{}, fmt.Errorf("connect failed: %w", err)
+	}
+	return time.Time{}, m.connectFailure(macAddress, err)
+}
+
+// final reports a failure that asking again would only make slower.
+func final(err error) bool {
+	return errors.Is(err, ErrNoAnswer) || errors.Is(err, ErrBluetoothUnavailable) || errors.Is(err, errBondNotAccepted)
+}
+
+// connectOnce goes from no link to a subscribed one, or leaves nothing behind.
+// linked reports whether the camera answered at all.
+func (m *Manager) connectOnce(macAddress string, addr bluetooth.Address, profile gattProfile, start time.Time) (linked bool, err error) {
+	device, err := m.dial(macAddress, addr)
+	if err != nil {
+		return false, err
+	}
+	m.log.Debug("BLE connected", "ble_addr", macAddress, "elapsed", time.Since(start))
+
+	c := m.newConn(macAddress, &device)
+	m.mutex.Lock()
+	m.conns[macAddress] = c
+	m.mutex.Unlock()
+	defer func() {
+		if err != nil {
+			m.cleanupOnError(macAddress)
+		}
+	}()
+
+	if unwatch := m.watchLink(macAddress, c); !m.updateConn(macAddress, c, func() { c.unsubscribe = append(c.unsubscribe, unwatch) }) {
+		unwatch()
+		return true, errDroppedMidSetup
+	}
+
+	if profile.preDiscovery != nil {
+		profile.preDiscovery(macAddress)
+	}
+	time.Sleep(PostConnectDelay)
+
+	services, err := device.DiscoverServices(nil)
+	m.log.Debug("Service discovery result", "ble_addr", macAddress, "services", len(services), "err", err, "elapsed", time.Since(start))
+	if err != nil {
+		return true, fmt.Errorf("service discovery failed: %w", err)
+	}
+	if len(services) == 0 {
+		return true, errors.New("camera listed no services")
+	}
+	return true, m.discoverCharacteristics(macAddress, c, services, profile, start)
+}
+
+// dial opens the link, giving up on a silent camera after silentAfter: BlueZ
+// alone waits about 40s, longer than a user does.
+func (m *Manager) dial(macAddress string, addr bluetooth.Address) (bluetooth.Device, error) {
+	start := time.Now()
+	giveUp := time.AfterFunc(silentAfter, func() { cancelConnect(macAddress) })
+	defer giveUp.Stop()
+
+	device, err := m.adapter.Connect(addr, bluetooth.ConnectionParams{})
+	err = checkConnected(device, err)
+	switch {
+	case err == nil:
+		return device, nil
+	case strings.Contains(err.Error(), "not powered"):
+		return device, fmt.Errorf("%w: %w", ErrBluetoothUnavailable, err)
+	case time.Since(start) >= silentAfter:
+		return device, fmt.Errorf("%w: %w", ErrNoAnswer, err)
+	}
+	return device, err
+}
+
+// checkConnected catches a tinygo quirk on macOS: a connection the camera
+// refuses comes back as an empty Device with a nil error, and using it panics.
+func checkConnected(device bluetooth.Device, err error) error {
+	if err == nil && device.Address == (bluetooth.Address{}) {
+		return errConnectRefused
+	}
+	return err
+}
+
+// connectFailure classifies a connect the camera cut short every time.
+// Repeated aborts against a camera that is advertising mean it refused the
+// stored bond (HERO13 post-boot window); anything else is just no answer.
 func (m *Manager) connectFailure(macAddress string, lastErr error) error {
-	if lastErr == nil {
-		return fmt.Errorf("connect failed after %d retries", ServiceDiscoveryRetries)
+	failure := fmt.Errorf("%w after %d attempts: %w", ErrNoAnswer, connectAttempts, lastErr)
+	if !isConnectAbort(lastErr) {
+		return failure
 	}
-	if isConnectAbort(lastErr) {
-		m.mutex.Lock()
-		m.connectAborts[macAddress]++
-		aborts := m.connectAborts[macAddress]
-		var lastSeen time.Time
-		if dev, ok := m.discoveredDevices[macAddress]; ok {
-			lastSeen = dev.LastSeen
-		}
-		m.mutex.Unlock()
-		if aborts >= bondRejectAbortThreshold && time.Since(lastSeen) < bondRejectSeenWindow {
-			return fmt.Errorf("%d consecutive aborted connects while advertising: %w", aborts, ErrBondRejected)
-		}
+
+	m.mutex.RLock()
+	dev, known := m.discoveredDevices[macAddress]
+	// Only an awake camera heard a moment ago can refuse a bond. Counting an
+	// absent or sleeping one diagnoses a flat battery as bond loss, and the
+	// remedy for that (forget and pair again) is what bloats a HERO13's bond
+	// store. An unparsed advertisement says nothing, so it stays countable.
+	countable := known && time.Since(dev.LastSeen) < bondRejectSeenWindow &&
+		(dev.ProcessorOn || !dev.AdvParsed)
+	m.mutex.RUnlock()
+	if !countable {
+		return failure
 	}
-	return fmt.Errorf("connect failed after %d retries: %w", ServiceDiscoveryRetries, lastErr)
+
+	if aborts := m.bumpConnectAborts(macAddress); aborts >= bondRejectAbortThreshold {
+		return fmt.Errorf("%d consecutive aborted connects while advertising: %w", aborts, ErrBondRejected)
+	}
+	return failure
+}
+
+// currentAborts returns the bond-loss counter for an address, seeding it from
+// the store the first time this process asks, along with the save hook.
+func (m *Manager) currentAborts(macAddress string) (int, func(string, int)) {
+	m.mutex.Lock()
+	count, tracked := m.connectAborts[macAddress]
+	load, save := m.abortsLoad, m.abortsSave
+	m.mutex.Unlock()
+
+	if tracked || load == nil {
+		return count, save
+	}
+
+	// Seeded outside the lock: load reads the store, which takes its own.
+	count = load(macAddress)
+	m.mutex.Lock()
+	m.connectAborts[macAddress] = count
+	m.mutex.Unlock()
+	return count, save
+}
+
+// bumpConnectAborts records one more fully-aborted connect and returns the
+// running total, persisting it so restarts no longer reset the evidence.
+func (m *Manager) bumpConnectAborts(macAddress string) int {
+	count, save := m.currentAborts(macAddress)
+	count++
+
+	m.mutex.Lock()
+	m.connectAborts[macAddress] = count
+	m.mutex.Unlock()
+
+	if save != nil {
+		save(macAddress, count)
+	}
+	return count
 }
 
 // resetConnectAborts clears the bond-loss counter after a working connect.
 func (m *Manager) resetConnectAborts(macAddress string) {
+	count, save := m.currentAborts(macAddress)
+
 	m.mutex.Lock()
 	delete(m.connectAborts, macAddress)
 	m.mutex.Unlock()
+
+	// Only write when there was something to clear: this runs on every
+	// successful connect and the store persists to disk.
+	if count != 0 && save != nil {
+		save(macAddress, 0)
+	}
 }
 
-// discoverCharacteristics enumerates characteristics on the given services,
-// caching those in cacheChars and enabling notifications on notifyChars.
-// All BLE I/O runs outside the manager lock: EnableNotifications is a BlueZ
-// round-trip, and holding the write lock across it stalls notification
-// routing for every other camera.
-func (m *Manager) discoverCharacteristics(macAddress string, services []bluetooth.DeviceService, serviceFilter map[string]bool, cacheChars map[string]bool, notifyChars map[string]bool, connectStart time.Time) {
-	c := m.getConn(macAddress)
-	if c == nil {
-		m.log.Warn("Characteristic discovery skipped, not connected", "ble_addr", macAddress)
-		return
-	}
-
-	newChars := make(map[string]bluetooth.DeviceCharacteristic)
-	newCollectors := make(map[string]*tlv.FragmentCollector)
-	var subscribed []bluetooth.DeviceCharacteristic
-
+// discoverCharacteristics caches and subscribes to what the profile asks for.
+// Any failure fails the attempt: a connection without its response channels
+// looks alive and times out on every command.
+func (m *Manager) discoverCharacteristics(macAddress string, c *conn, services []bluetooth.DeviceService, profile gattProfile, start time.Time) error {
+	chars := make(map[string]bluetooth.DeviceCharacteristic)
+	var notifying []bluetooth.DeviceCharacteristic
 	for _, service := range services {
 		serviceUUID := service.UUID().String()
-		if !serviceFilter[serviceUUID] {
+		if !profile.services[serviceUUID] {
 			continue
 		}
-
-		chars, charErr := service.DiscoverCharacteristics(nil)
-		if charErr != nil {
-			m.log.Warn("Failed to discover characteristics", "ble_addr", macAddress, "service", serviceUUID, "err", charErr)
-			continue
+		found, err := service.DiscoverCharacteristics(nil)
+		if err != nil {
+			return fmt.Errorf("characteristic discovery on %s: %w", serviceUUID, err)
 		}
-
-		for _, char := range chars {
-			charUUID := char.UUID().String()
-			if cacheChars[charUUID] {
-				newChars[charUUID] = char
+		for _, char := range found {
+			uuid := char.UUID().String()
+			if profile.cache[uuid] {
+				chars[uuid] = char
 			}
-			if notifyChars[charUUID] {
-				collector := newCollectors[charUUID]
-				if collector == nil {
-					collector = tlv.NewFragmentCollector(fragmentTimeout)
-					collector.SetLogger(m.log.With("ble_addr", macAddress, "char", GetCharacteristicName(charUUID)))
-					newCollectors[charUUID] = collector
-				}
-				notifErr := char.EnableNotifications(func(data []byte) {
-					m.handleNotification(macAddress, collector, data)
-				})
-				if notifErr != nil {
-					m.log.Warn("Failed to enable notifications", "ble_addr", macAddress, "char", GetCharacteristicName(charUUID), "err", notifErr)
-				} else {
-					subscribed = append(subscribed, char)
-				}
+			if profile.notify[uuid] {
+				notifying = append(notifying, char)
 			}
 		}
 	}
-
-	m.mutex.Lock()
-	// dropConn may have removed this conn mid-setup (shutdown, camera drop);
-	// committing then would leak subscriptions past its cleanup snapshot.
-	current := m.conns[macAddress] == c
-	if current {
-		for k, v := range newChars {
-			c.chars[k] = v
-		}
-		for k, v := range newCollectors {
-			c.collectors[k] = v
-		}
-		c.subscribed = append(c.subscribed, subscribed...)
+	if len(notifying) < len(profile.notify) {
+		return fmt.Errorf("camera offers %d of %d response channels", len(notifying), len(profile.notify))
 	}
-	m.mutex.Unlock()
-
-	if !current {
-		for _, char := range subscribed {
-			_ = char.EnableNotifications(nil)
-		}
-		for _, collector := range newCollectors {
-			collector.Stop()
-		}
-		m.log.Debug("Connection dropped during characteristic setup", "ble_addr", macAddress)
-		return
+	if !m.updateConn(macAddress, c, func() { c.chars = chars }) {
+		return errDroppedMidSetup
 	}
 
-	m.log.Debug("Characteristic discovery complete", "ble_addr", macAddress, "elapsed", time.Since(connectStart))
+	if profile.preSubscribe != nil {
+		if err := profile.preSubscribe(macAddress); err != nil {
+			return err
+		}
+	}
+
+	for _, char := range notifying {
+		if err := m.subscribe(macAddress, c, char); err != nil {
+			return err
+		}
+	}
+	m.log.Debug("Characteristic discovery complete", "ble_addr", macAddress, "elapsed", time.Since(start))
+	return nil
 }
 
-// dropConn removes connection state for a device and stops its collector.
+// subscribe runs its BLE round-trip outside the manager lock, which would
+// stall notification routing for every other camera.
+func (m *Manager) subscribe(macAddress string, c *conn, char bluetooth.DeviceCharacteristic) error {
+	name := GetCharacteristicName(char.UUID().String())
+	collector := tlv.NewFragmentCollector(fragmentTimeout)
+	collector.SetLogger(m.log.With("ble_addr", macAddress, "char", name))
+	stop, err := m.notify(macAddress, char, func(data []byte) {
+		m.handleNotification(macAddress, collector, data)
+	})
+	if err != nil {
+		return fmt.Errorf("subscribe to %s: %w", name, err)
+	}
+	if !m.updateConn(macAddress, c, func() { c.unsubscribe = append(c.unsubscribe, stop) }) {
+		stop()
+		return errDroppedMidSetup
+	}
+	return nil
+}
+
+// updateConn changes c only while it is still the camera's connection: a
+// shutdown may have dropped it, and nobody would clean up what is added later.
+func (m *Manager) updateConn(macAddress string, c *conn, change func()) bool {
+	m.mutex.Lock()
+	defer m.mutex.Unlock()
+	if m.conns[macAddress] != c {
+		return false
+	}
+	change()
+	return true
+}
+
+// dropConn removes connection state for a device and ends its subscriptions.
 func (m *Manager) dropConn(macAddress string) *conn {
 	m.mutex.Lock()
 	c := m.conns[macAddress]
 	delete(m.conns, macAddress)
-	// Snapshot under the lock: discoverCharacteristics appends to these
-	// under the same lock, so iterating after release would race a
-	// connect in flight.
-	var subscribed []bluetooth.DeviceCharacteristic
-	var collectors []*tlv.FragmentCollector
-	if c != nil {
-		subscribed = append(subscribed, c.subscribed...)
-		for _, collector := range c.collectors {
-			collectors = append(collectors, collector)
-		}
-	}
 	m.mutex.Unlock()
 
-	// Best effort: on a dead link the call fails fast, and the device
-	// object teardown removes the watcher anyway.
-	for _, char := range subscribed {
-		if err := char.EnableNotifications(nil); err != nil {
-			m.log.Debug("Unsubscribe failed", "err", err)
+	if c != nil {
+		c.tracker.FailPending()
+		// Nothing appends anymore: updateConn refuses a dropped conn
+		for _, stop := range c.unsubscribe {
+			stop()
 		}
 	}
-	for _, collector := range collectors {
-		collector.Stop()
-	}
 	return c
+}
+
+// linkLost forgets a link the camera dropped, so the next session connects
+// again instead of talking to nobody.
+func (m *Manager) linkLost(macAddress string, c *conn) {
+	if m.getConn(macAddress) == c {
+		m.log.Info("Camera dropped BLE link", "ble_addr", macAddress)
+		m.dropConn(macAddress)
+	}
 }
 
 // cleanupOnError removes connection state for a device. Used as a deferred cleanup.
@@ -308,7 +492,16 @@ func (m *Manager) connectBase(macAddress string) (hwInfo *HardwareInfo, err erro
 	release := m.beginConnecting()
 	defer release()
 
-	services, connectStart, connErr := m.connectAndDiscover(macAddress, nil)
+	connectStart, connErr := m.connectGATT(macAddress, gattProfile{
+		services: uuidSet(ServiceWifiAP, ServiceControl, ServiceCameraMgmt),
+		cache: uuidSet(CharWifiSSID, CharWifiPassword,
+			CharCommand, CharCommandResponse,
+			CharSettings, CharSettingsResponse,
+			CharQuery, CharQueryResponse,
+			CharNetworkMgmtCommand, CharNetworkMgmtResponse),
+		notify: uuidSet(CharCommandResponse, CharQueryResponse,
+			CharSettingsResponse, CharNetworkMgmtResponse),
+	})
 	if errors.Is(connErr, errAlreadyConnected) {
 		return nil, nil
 	}
@@ -321,19 +514,6 @@ func (m *Manager) connectBase(macAddress string) (hwInfo *HardwareInfo, err erro
 			m.cleanupOnError(macAddress)
 		}
 	}()
-
-	m.discoverCharacteristics(macAddress, services, map[string]bool{
-		ServiceWifiAP: true, ServiceControl: true, ServiceCameraMgmt: true,
-	}, map[string]bool{
-		CharWifiSSID: true, CharWifiPassword: true,
-		CharCommand: true, CharCommandResponse: true,
-		CharSettings: true, CharSettingsResponse: true,
-		CharQuery: true, CharQueryResponse: true,
-		CharNetworkMgmtCommand: true, CharNetworkMgmtResponse: true,
-	}, map[string]bool{
-		CharCommandResponse: true, CharQueryResponse: true,
-		CharSettingsResponse: true, CharNetworkMgmtResponse: true,
-	}, connectStart)
 
 	// Poll GetHardwareInfo until camera is ready
 	for attempt := 1; attempt <= cameraReadyAttempts; attempt++ {
@@ -350,12 +530,19 @@ func (m *Manager) connectBase(macAddress string) (hwInfo *HardwareInfo, err erro
 
 	m.log.Debug("Camera ready", "ble_addr", macAddress, "elapsed", time.Since(connectStart))
 
+	if c := m.getConn(macAddress); c != nil && hwInfo.ModelNumber != 0 {
+		c.model.Store(int32(hwInfo.ModelNumber))
+	}
+	m.detectIDWidth(macAddress)
+
 	if tpErr := m.SetThirdPartyClient(macAddress); tpErr != nil {
 		m.log.Warn("Failed to set third party client flag", "ble_addr", macAddress, "err", tpErr)
 	}
 
-	if dtErr := m.SetLocalDateTime(macAddress, time.Now()); dtErr != nil {
-		m.log.Warn("Failed to set camera date/time", "ble_addr", macAddress, "err", dtErr)
+	if m.setClock() {
+		if dtErr := m.SetLocalDateTime(macAddress, time.Now()); dtErr != nil {
+			m.log.Warn("Failed to set camera date/time", "ble_addr", macAddress, "err", dtErr)
+		}
 	}
 
 	return hwInfo, nil
@@ -443,28 +630,22 @@ func (m *Manager) ConnectForStatusCheck(macAddress string) error {
 	release := m.beginConnecting()
 	defer release()
 
-	services, connectStart, err := m.connectAndDiscover(macAddress, nil)
+	// Settings chars included: keep-alive and setting reads/writes go to
+	// GP-0074/0075 and must work on this lightweight connection too.
+	_, err := m.connectGATT(macAddress, gattProfile{
+		services: uuidSet(ServiceControl),
+		cache: uuidSet(CharCommand, CharCommandResponse,
+			CharQuery, CharQueryResponse,
+			CharSettings, CharSettingsResponse),
+		notify: uuidSet(CharCommandResponse, CharQueryResponse, CharSettingsResponse),
+	})
 	if errors.Is(err, errAlreadyConnected) {
 		return nil
 	}
-	if err != nil {
-		return err
+	if err == nil {
+		m.detectIDWidth(macAddress)
 	}
-
-	// Settings chars included: keep-alive and setting reads/writes go to
-	// GP-0074/0075 and must work on this lightweight connection too.
-	m.discoverCharacteristics(macAddress, services, map[string]bool{
-		ServiceControl: true,
-	}, map[string]bool{
-		CharCommand: true, CharCommandResponse: true,
-		CharQuery: true, CharQueryResponse: true,
-		CharSettings: true, CharSettingsResponse: true,
-	}, map[string]bool{
-		CharCommandResponse: true, CharQueryResponse: true,
-		CharSettingsResponse: true,
-	}, connectStart)
-
-	return nil
+	return err
 }
 
 // ConnectForPairing establishes a minimal BLE connection for pairing.
@@ -474,19 +655,25 @@ func (m *Manager) ConnectForPairing(macAddress string) (err error) {
 	release := m.beginConnecting()
 	defer release()
 
-	// D-Bus bonding runs between connect and service discovery on each attempt
-	services, connectStart, connErr := m.connectAndDiscover(macAddress, func(addr string) error {
-		m.mutex.RLock()
-		skipBond := m.skipBond
-		m.mutex.RUnlock()
-		if skipBond {
-			m.log.Warn("D-Bus bond skipped by diagnostic switch", "ble_addr", addr)
-			return nil
-		}
-		if pairErr := m.pairViaDbus(addr); pairErr != nil {
-			m.log.Warn("D-Bus pairing failed", "ble_addr", addr, "err", pairErr)
-		}
-		return nil
+	// Linux bonds before service discovery, macOS by reading a characteristic
+	connectStart, connErr := m.connectGATT(macAddress, gattProfile{
+		services: uuidSet(ServiceWifiAP, ServiceCameraMgmt),
+		cache: uuidSet(CharWifiSSID, CharWifiPassword,
+			CharNetworkMgmtCommand, CharNetworkMgmtResponse),
+		notify: uuidSet(CharNetworkMgmtResponse),
+		preDiscovery: func(addr string) {
+			m.mutex.RLock()
+			skipBond := m.skipBond
+			m.mutex.RUnlock()
+			if skipBond {
+				m.log.Warn("D-Bus bond skipped by diagnostic switch", "ble_addr", addr)
+				return
+			}
+			if pairErr := m.pairViaDbus(addr); pairErr != nil {
+				m.log.Warn("D-Bus pairing failed", "ble_addr", addr, "err", pairErr)
+			}
+		},
+		preSubscribe: m.waitForBond,
 	})
 	if errors.Is(connErr, errAlreadyConnected) {
 		return nil
@@ -500,15 +687,6 @@ func (m *Manager) ConnectForPairing(macAddress string) (err error) {
 			m.cleanupOnError(macAddress)
 		}
 	}()
-
-	m.discoverCharacteristics(macAddress, services, map[string]bool{
-		ServiceWifiAP: true, ServiceCameraMgmt: true,
-	}, map[string]bool{
-		CharWifiSSID: true, CharWifiPassword: true,
-		CharNetworkMgmtCommand: true, CharNetworkMgmtResponse: true,
-	}, map[string]bool{
-		CharNetworkMgmtResponse: true,
-	}, connectStart)
 
 	// Synchronous: HERO11 never answers (times out, harmless), but HERO13
 	// completes the exchange; firing it in a goroutine raced the
@@ -561,8 +739,8 @@ func (m *Manager) Disconnect(macAddress string) error {
 		return fmt.Errorf("device not connected: %s", macAddress)
 	}
 
-	// A failed Sleep leaves the camera awake and draining battery
-	if err := m.Sleep(macAddress); err != nil {
+	// Left awake, the camera drains its battery until its own power-off timer
+	if err := m.powerDown(macAddress); err != nil {
 		m.log.Warn("Sleep failed, camera left awake", "ble_addr", macAddress, "err", err)
 	}
 
@@ -571,6 +749,15 @@ func (m *Manager) Disconnect(macAddress string) error {
 	}
 	m.log.Debug("Disconnected", "ble_addr", macAddress)
 	return nil
+}
+
+// powerDown puts the camera to sleep, or at least takes its WiFi down when it
+// has no Sleep command.
+func (m *Manager) powerDown(macAddress string) error {
+	if c := m.getConn(macAddress); c != nil && !hasSleepCommand(int(c.model.Load())) {
+		return m.SetAPControl(macAddress, WiFiAPModeDisable)
+	}
+	return m.Sleep(macAddress)
 }
 
 // DisconnectQuietly closes the BLE connection without sending Sleep - camera stays awake.

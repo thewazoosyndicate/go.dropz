@@ -16,10 +16,3 @@ func parseAddress(addr string) (bluetooth.Address, error) {
 	a.Set(addr)
 	return a, nil
 }
-
-func validateAddress(addr string) error {
-	if len(addr) != 36 {
-		return fmt.Errorf("invalid UUID address length")
-	}
-	return nil
-}

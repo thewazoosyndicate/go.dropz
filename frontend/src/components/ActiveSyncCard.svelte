@@ -13,9 +13,8 @@
 
   let device = $derived(findDeviceById(entry.cameraId));
   let name = $derived(displayName(device));
-  let running = $derived(!!device?.isSyncing);
+  let running = $derived(entry.preview || !!entry.startedAt);
   let position = $derived(running ? 0 : getQueuePosition(entry.cameraId));
-  let isPreview = $derived(/preview/i.test(entry.currentOperation || ''));
 
   let totals = $derived.by(() => {
     const parts = [];
@@ -41,28 +40,26 @@
   });
 </script>
 
-<div class="card" class:waiting={!running}>
+<div class={['card', { waiting: !running }]}>
   <div class="head">
     <span class="name">{name}</span>
     <span class="meta">
       {#if device?.model}{device.model} &middot; {/if}
-      {#if running && entry.startedAt}started {formatClock(entry.startedAt)}{:else}queued {formatClock(entry.queuedAt)}{/if}
+      {#if running && entry.startedAt}started {formatClock(entry.startedAt)}{:else if entry.preview}preview{:else}queued {formatClock(entry.queuedAt)}{/if}
     </span>
     <span class="totals">
       {#if running}{totals || entry.currentOperation}{:else}{position === 1 ? 'Next in line' : `In line, #${position}`}{/if}
     </span>
     {#if running}
-      <Button variant="danger-outline" size="sm" onclick={() => cancelSync(device.macAddress)}>Cancel</Button>
+      <Button variant="danger-outline" size="sm" onclick={() => cancelSync(device.id)}>Cancel</Button>
     {:else}
-      <Button size="sm" onclick={() => cancelSync(device.macAddress)}>Remove</Button>
+      <Button size="sm" onclick={() => cancelSync(device.id)}>Remove</Button>
     {/if}
   </div>
 
-  {#if running && !isPreview}
+  {#if running && !entry.preview}
     <PhaseStepper phase={entry.phase} phases={entry.phases} {entry} />
     {#if catalogLine}<div class="catalog-line">{catalogLine}</div>{/if}
-  {:else if running}
-    <div class="catalog-line">{entry.currentOperation}</div>
   {/if}
 
   {#if running && shown.length > 0}

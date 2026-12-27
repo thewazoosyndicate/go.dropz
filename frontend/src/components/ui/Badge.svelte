@@ -4,7 +4,7 @@
   let { tone = 'idle', pulse = false, children } = $props();
 </script>
 
-<span class="badge tone-{tone}" class:pulse>{@render children()}</span>
+<span class={[`badge tone-${tone}`, { pulse }]}>{@render children()}</span>
 
 <style>
   .badge {

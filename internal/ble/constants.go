@@ -33,24 +33,14 @@ const (
 	AdvertisementService = "0000fea6-0000-1000-8000-00805f9b34fb" // Same as ServiceControl
 
 	// Command IDs (OpenGoPro specification)
-	CmdSleep            = 0x05
-	CmdSetDateTime      = 0x0D // Set date/time (no timezone)
-	CmdSetLocalDateTime = 0x0F // Set date/time with timezone + DST
-	CmdSetAPControl     = 0x17 // Control WiFi Access Point
-	CmdGetHardwareInfo  = 0x3C
-	// Keep-alive is a SETTING write (LED=66) to GP-0074, not a command.
-	// See OpenGoPro state_management: "Set Setting 91 (LED) to 66".
+	CmdSleep             = 0x05
+	CmdSetDateTime       = 0x0D // Set date/time (no timezone)
+	CmdSetLocalDateTime  = 0x0F // Set date/time with timezone + DST
+	CmdSetAPControl      = 0x17 // Control WiFi Access Point
+	CmdGetHardwareInfo   = 0x3C
 	SettingKeepAlive     = 0x5B
 	KeepAliveValue       = 0x42 // LED special value 66
 	CmdSetThirdPartyInfo = 0x50 // SET_THIRD_PARTY_CLIENT_INFO per OpenGoPro id_tables
-
-	// Query IDs
-	QueryGetStatus               = 0x13
-	QueryRegisterStatusUpdates   = 0x53
-	QueryUnregisterStatusUpdates = 0x73
-
-	// Async notification IDs (unsolicited push from camera)
-	AsyncStatusNotification = 0x93
 
 	// Status IDs
 	StatusSystemBusy        = 8  // camera loading presets, formatting, etc.
@@ -65,13 +55,22 @@ const (
 
 const (
 	// Connection and Discovery Timeouts
-	ServiceDiscoveryTimeout = 10 * time.Second
-	ServiceDiscoveryRetries = 3
-	PostConnectDelay        = 500 * time.Millisecond // Connection stabilization delay
-	ScanToConnectDelay      = 200 * time.Millisecond // Delay after stopping scan before connecting
-	CharDiscoveryTimeout    = 5 * time.Second
-	PairingTimeout          = 15 * time.Second
-	CameraReadyTimeout      = 10 * time.Second
+	PostConnectDelay   = 500 * time.Millisecond // Connection stabilization delay
+	ScanToConnectDelay = 200 * time.Millisecond // Delay after stopping scan before connecting
+
+	// ConnectWatchdog bounds one whole GATT setup: connect, discovery and
+	// subscriptions.
+	//
+	// The driver's own Connect timeout is not enough: on macOS,
+	// adapter.Connect has been observed parking forever when CoreBluetooth
+	// stops delivering callbacks (no callback thread left in the process, no
+	// timeout, no error). The caller then holds its BLE session and the
+	// scanner's connect gate for the life of the process, which takes the
+	// whole fleet down, not just that camera.
+	//
+	// Sized above the worst working case: three links that come up but fail
+	// discovery, each bounded by silentAfter and the driver's own 10s waits.
+	ConnectWatchdog = 90 * time.Second
 )
 
 // GetCharacteristicName returns the human-readable name for a characteristic UUID

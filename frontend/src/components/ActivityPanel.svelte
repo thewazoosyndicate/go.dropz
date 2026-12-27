@@ -1,9 +1,10 @@
 <script>
+  import { getAppConfig } from '../lib/stores/config.svelte.js';
   import ActiveSyncCard from './ActiveSyncCard.svelte';
   import SessionRow from './SessionRow.svelte';
   import DiagnosticsLog from './DiagnosticsLog.svelte';
   import Button from './ui/Button.svelte';
-  import { getSyncQueue, getSyncHistory, isHistoryLoaded } from '../lib/stores/sync.svelte.js';
+  import { getSyncQueue, getActiveSyncEntry, getSyncHistory, isHistoryLoaded } from '../lib/stores/sync.svelte.js';
   import { getManagedDevices, findDeviceById, displayName } from '../lib/stores/devices.svelte.js';
   import { getActivityTarget, clearActivityTarget, getLogsExpanded, setLogsExpanded } from '../lib/stores/ui.svelte.js';
   import { loadSyncHistory } from '../lib/grpc/history.js';
@@ -29,13 +30,14 @@
     .map(d => ({ id: d.id, name: displayName(d) }))
     .sort((a, b) => a.name.localeCompare(b.name)));
 
-  let queue = $derived(getSyncQueue().filter(e => filter === 'all' || filter === 'attention' ? true : e.cameraId === filter));
+  let entries = $derived.by(() => {
+    const active = getActiveSyncEntry();
+    return active?.preview ? [active, ...getSyncQueue()] : getSyncQueue();
+  });
+  let queue = $derived(entries.filter(e => filter === 'all' || filter === 'attention' ? true : e.cameraId === filter));
   // Running first, then waiting in queue order
-  let now = $derived([...queue].sort((a, b) => {
-    const ra = findDeviceById(a.cameraId)?.isSyncing ? 0 : 1;
-    const rb = findDeviceById(b.cameraId)?.isSyncing ? 0 : 1;
-    return ra - rb;
-  }));
+  let now = $derived([...queue].sort((a, b) =>
+    (a.preview || a.startedAt ? 0 : 1) - (b.preview || b.startedAt ? 0 : 1)));
 
   let sessions = $derived(getSyncHistory().filter(s => {
     if (filter === 'attention') return s.outcome === 'failed' || s.filesFailed > 0;
@@ -49,10 +51,10 @@
     <h2><i class="fas fa-wave-square" aria-hidden="true"></i> Activity</h2>
     <div class="header-actions">
       <div class="chips" role="tablist" aria-label="Filter">
-        <button class="chip" class:active={filter === 'all'} onclick={() => filter = 'all'}>All</button>
-        <button class="chip" class:active={filter === 'attention'} onclick={() => filter = 'attention'}>Needs attention</button>
+        <button class={['chip', { active: filter === 'all' }]} onclick={() => filter = 'all'}>All</button>
+        <button class={['chip', { active: filter === 'attention' }]} onclick={() => filter = 'attention'}>Needs attention</button>
         {#each cameras as cam (cam.id)}
-          <button class="chip" class:active={filter === cam.id} onclick={() => filter = cam.id}>{cam.name}</button>
+          <button class={['chip', { active: filter === cam.id }]} onclick={() => filter = cam.id}>{cam.name}</button>
         {/each}
       </div>
       <span class="divider"></span>
@@ -66,10 +68,10 @@
     <div class="section">
       <div class="section-title">Now</div>
       {#if now.length === 0}
-        <p class="quiet">Nothing running. Syncs start on their own when a managed camera has new clips.</p>
+        <p class="quiet">Nothing running. {getAppConfig()?.syncEnabled === false ? 'Automatic sync is off, cameras sync when you ask.' : 'Syncs start on their own when a managed camera has new clips.'}</p>
       {:else}
         <div class="stack">
-          {#each now as entry (entry.cameraId)}
+          {#each now as entry (entry.cameraId + (entry.preview ? ':preview' : ''))}
             <ActiveSyncCard {entry} />
           {/each}
         </div>

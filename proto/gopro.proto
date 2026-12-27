@@ -129,6 +129,7 @@ message SyncQueueEntry {
   repeated SyncFile files = 17;
   int32 step_index = 18;  // 1-based backend step, for failure messages
   int32 step_count = 19;
+  bool preview = 20;  // progress of a preview, not a sync
 }
 
 // One finished sync, kept so the outcome outlives the queue entry.
@@ -213,6 +214,7 @@ message GetDiscoveredCamerasResponse {
   int64 change_counter = 2; // Server's current change counter
   bool no_changes = 3;     // True if no changes since the client's counter
   bool heartbeat = 4;      // True if this is just a keepalive ping
+  string bluetooth_problem = 5; // Why no camera can be reached, for the user; empty = fine
 }
 
 // Request to get cameras in the pool (managed and paired)
@@ -334,18 +336,6 @@ message DeleteGroupRequest {
   string group_id = 1;
 }
 
-message LoadGroupRequest {
-  string group_id = 1;
-}
-
-message LoadGroupResponse {
-  bool success = 1;
-  string message = 2;
-}
-
-message SaveManagedAsGroupRequest {
-  string name = 1;
-}
 // Camera settings, refreshed over BLE. Options list only what the camera
 // reported as available: per-model support comes from the camera itself.
 message SettingOption {

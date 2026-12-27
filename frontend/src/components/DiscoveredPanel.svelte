@@ -3,6 +3,7 @@
   import DiscoveredRow from './DiscoveredRow.svelte';
   import Button from './ui/Button.svelte';
   import { getDiscoveredDevices, getNearbyCount } from '../lib/stores/devices.svelte.js';
+  import { getBluetoothProblem } from '../lib/stores/connection.svelte.js';
   import { getSearchQuery, getSortBy } from '../lib/stores/ui.svelte.js';
   import { pairAllInPairingMode } from '../lib/grpc/actions.js';
 
@@ -12,7 +13,7 @@
   );
 
   let filteredDevices = $derived.by(() => {
-    const devices = Object.values(getDiscoveredDevices());
+    const devices = Object.values(getDiscoveredDevices()).filter(d => d.isReachable);
     const query = getSearchQuery().toLowerCase();
     const sort = getSortBy();
 
@@ -45,7 +46,7 @@
   <div class="panel-header">
     <h2><i class="fas fa-search" aria-hidden="true"></i> Nearby</h2>
     <div class="header-controls">
-      <span class="badge" title="Cameras in range">{seenCount}</span>
+      <span class="badge" title="Cameras in range you have not added yet">{seenCount}</span>
       <Button size="sm" variant="primary" icon="fa-link" disabled={pairableCount === 0}
               title={pairableCount > 0 ? `Pair ${pairableCount} camera(s) showing the pairing screen` : 'Put cameras in pairing mode first'}
               onclick={pairAllInPairingMode}>
@@ -58,12 +59,17 @@
     {#if filteredDevices.length === 0}
       <div class="empty-state">
         <img src="imgs/3_dropz.svg" alt="Dropz" class="empty-logo" />
-        <p>No cameras nearby</p>
-        <p class="hint">Cameras appear here when they are on and within Bluetooth range.</p>
+        {#if getBluetoothProblem()}
+          <p>{getBluetoothProblem()}</p>
+          <p class="hint">Cameras appear here once Bluetooth works. No restart needed.</p>
+        {:else}
+          <p>No new cameras nearby</p>
+          <p class="hint">Cameras appear here when they are on and within Bluetooth range.</p>
+        {/if}
       </div>
     {:else}
       <div class="device-list">
-        {#each filteredDevices as device (device.macAddress)}
+        {#each filteredDevices as device (device.id)}
           <DiscoveredRow {device} />
         {/each}
       </div>

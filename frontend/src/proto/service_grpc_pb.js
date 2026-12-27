@@ -260,28 +260,6 @@ function deserialize_dropz_GetManagedCamerasResponse(buffer_arg) {
   return gopro_pb.GetManagedCamerasResponse.deserializeBinary(new Uint8Array(buffer_arg));
 }
 
-function serialize_dropz_GetSettingRequest(arg) {
-  if (!(arg instanceof config_pb.GetSettingRequest)) {
-    throw new Error('Expected argument of type dropz.GetSettingRequest');
-  }
-  return Buffer.from(arg.serializeBinary());
-}
-
-function deserialize_dropz_GetSettingRequest(buffer_arg) {
-  return config_pb.GetSettingRequest.deserializeBinary(new Uint8Array(buffer_arg));
-}
-
-function serialize_dropz_GetSettingResponse(arg) {
-  if (!(arg instanceof config_pb.GetSettingResponse)) {
-    throw new Error('Expected argument of type dropz.GetSettingResponse');
-  }
-  return Buffer.from(arg.serializeBinary());
-}
-
-function deserialize_dropz_GetSettingResponse(buffer_arg) {
-  return config_pb.GetSettingResponse.deserializeBinary(new Uint8Array(buffer_arg));
-}
-
 function serialize_dropz_GetSyncHistoryRequest(arg) {
   if (!(arg instanceof gopro_pb.GetSyncHistoryRequest)) {
     throw new Error('Expected argument of type dropz.GetSyncHistoryRequest');
@@ -379,28 +357,6 @@ function serialize_dropz_Group(arg) {
 
 function deserialize_dropz_Group(buffer_arg) {
   return gopro_pb.Group.deserializeBinary(new Uint8Array(buffer_arg));
-}
-
-function serialize_dropz_LoadGroupRequest(arg) {
-  if (!(arg instanceof gopro_pb.LoadGroupRequest)) {
-    throw new Error('Expected argument of type dropz.LoadGroupRequest');
-  }
-  return Buffer.from(arg.serializeBinary());
-}
-
-function deserialize_dropz_LoadGroupRequest(buffer_arg) {
-  return gopro_pb.LoadGroupRequest.deserializeBinary(new Uint8Array(buffer_arg));
-}
-
-function serialize_dropz_LoadGroupResponse(arg) {
-  if (!(arg instanceof gopro_pb.LoadGroupResponse)) {
-    throw new Error('Expected argument of type dropz.LoadGroupResponse');
-  }
-  return Buffer.from(arg.serializeBinary());
-}
-
-function deserialize_dropz_LoadGroupResponse(buffer_arg) {
-  return gopro_pb.LoadGroupResponse.deserializeBinary(new Uint8Array(buffer_arg));
 }
 
 function serialize_dropz_ManageCameraRequest(arg) {
@@ -546,17 +502,6 @@ function deserialize_dropz_ResetSettingRequest(buffer_arg) {
   return config_pb.ResetSettingRequest.deserializeBinary(new Uint8Array(buffer_arg));
 }
 
-function serialize_dropz_SaveManagedAsGroupRequest(arg) {
-  if (!(arg instanceof gopro_pb.SaveManagedAsGroupRequest)) {
-    throw new Error('Expected argument of type dropz.SaveManagedAsGroupRequest');
-  }
-  return Buffer.from(arg.serializeBinary());
-}
-
-function deserialize_dropz_SaveManagedAsGroupRequest(buffer_arg) {
-  return gopro_pb.SaveManagedAsGroupRequest.deserializeBinary(new Uint8Array(buffer_arg));
-}
-
 function serialize_dropz_SetCameraAliasRequest(arg) {
   if (!(arg instanceof gopro_pb.SetCameraAliasRequest)) {
     throw new Error('Expected argument of type dropz.SetCameraAliasRequest');
@@ -654,28 +599,6 @@ function serialize_dropz_UnmanageCameraResponse(arg) {
 
 function deserialize_dropz_UnmanageCameraResponse(buffer_arg) {
   return gopro_pb.UnmanageCameraResponse.deserializeBinary(new Uint8Array(buffer_arg));
-}
-
-function serialize_dropz_UpdateConfigRequest(arg) {
-  if (!(arg instanceof config_pb.UpdateConfigRequest)) {
-    throw new Error('Expected argument of type dropz.UpdateConfigRequest');
-  }
-  return Buffer.from(arg.serializeBinary());
-}
-
-function deserialize_dropz_UpdateConfigRequest(buffer_arg) {
-  return config_pb.UpdateConfigRequest.deserializeBinary(new Uint8Array(buffer_arg));
-}
-
-function serialize_dropz_UpdateConfigResponse(arg) {
-  if (!(arg instanceof config_pb.UpdateConfigResponse)) {
-    throw new Error('Expected argument of type dropz.UpdateConfigResponse');
-  }
-  return Buffer.from(arg.serializeBinary());
-}
-
-function deserialize_dropz_UpdateConfigResponse(buffer_arg) {
-  return config_pb.UpdateConfigResponse.deserializeBinary(new Uint8Array(buffer_arg));
 }
 
 function serialize_dropz_UpdateGroupRequest(arg) {
@@ -930,28 +853,6 @@ getGroups: {
     responseSerialize: serialize_dropz_OperationResponse,
     responseDeserialize: deserialize_dropz_OperationResponse,
   },
-  loadGroup: {
-    path: '/dropz.DropzService/LoadGroup',
-    requestStream: false,
-    responseStream: false,
-    requestType: gopro_pb.LoadGroupRequest,
-    responseType: gopro_pb.LoadGroupResponse,
-    requestSerialize: serialize_dropz_LoadGroupRequest,
-    requestDeserialize: deserialize_dropz_LoadGroupRequest,
-    responseSerialize: serialize_dropz_LoadGroupResponse,
-    responseDeserialize: deserialize_dropz_LoadGroupResponse,
-  },
-  saveManagedAsGroup: {
-    path: '/dropz.DropzService/SaveManagedAsGroup',
-    requestStream: false,
-    responseStream: false,
-    requestType: gopro_pb.SaveManagedAsGroupRequest,
-    responseType: gopro_pb.Group,
-    requestSerialize: serialize_dropz_SaveManagedAsGroupRequest,
-    requestDeserialize: deserialize_dropz_SaveManagedAsGroupRequest,
-    responseSerialize: serialize_dropz_Group,
-    responseDeserialize: deserialize_dropz_Group,
-  },
   moveCamerasToGroup: {
     path: '/dropz.DropzService/MoveCamerasToGroup',
     requestStream: false,
@@ -1075,28 +976,6 @@ getConfig: {
     requestDeserialize: deserialize_dropz_GetConfigRequest,
     responseSerialize: serialize_dropz_GetConfigResponse,
     responseDeserialize: deserialize_dropz_GetConfigResponse,
-  },
-  updateConfig: {
-    path: '/dropz.DropzService/UpdateConfig',
-    requestStream: false,
-    responseStream: false,
-    requestType: config_pb.UpdateConfigRequest,
-    responseType: config_pb.UpdateConfigResponse,
-    requestSerialize: serialize_dropz_UpdateConfigRequest,
-    requestDeserialize: deserialize_dropz_UpdateConfigRequest,
-    responseSerialize: serialize_dropz_UpdateConfigResponse,
-    responseDeserialize: deserialize_dropz_UpdateConfigResponse,
-  },
-  getSetting: {
-    path: '/dropz.DropzService/GetSetting',
-    requestStream: false,
-    responseStream: false,
-    requestType: config_pb.GetSettingRequest,
-    responseType: config_pb.GetSettingResponse,
-    requestSerialize: serialize_dropz_GetSettingRequest,
-    requestDeserialize: deserialize_dropz_GetSettingRequest,
-    responseSerialize: serialize_dropz_GetSettingResponse,
-    responseDeserialize: deserialize_dropz_GetSettingResponse,
   },
   updateSetting: {
     path: '/dropz.DropzService/UpdateSetting',

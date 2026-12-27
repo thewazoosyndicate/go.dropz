@@ -14,7 +14,7 @@ export function fromLibraryVideo(v, cameraName) {
     cameraPath: '',
     isImage: !!v.mimeType?.startsWith('image/'),
     downloaded: true,
-    canPreview: !v.mimeType?.startsWith('image/'),
+    canPreview: !!v.mimeType?.startsWith('video/'),
     cameraId: v.cameraId,
     cameraName,
   };
@@ -30,10 +30,10 @@ export function fromCatalogItem(i, cameraId, cameraName) {
     previewPath: i.previewPath,
     localPath: i.localPath,
     cameraPath: i.cameraPath,
-    isImage: i.name.toLowerCase().endsWith('.jpg'),
+    isImage: /\.(jpg|gpr|36p)$/i.test(i.name),
     downloaded: i.downloaded,
-    // Only GX/GH videos carry an LRV proxy on the card
-    canPreview: /^G[XH].*\.MP4$/i.test(i.name),
+    // Only these carry an LRV proxy on the card
+    canPreview: /^(G[XH].*\.MP4|GS.*\.360)$/i.test(i.name),
     cameraId,
     cameraName,
   };

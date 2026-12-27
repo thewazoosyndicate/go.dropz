@@ -17,7 +17,8 @@ build:
 	go build $(LDFLAGS) -o bin/dropz cmd/dropz/main.go
 
 # Preview transcoding needs ffmpeg bundled beside the backend (bin/ is
-# packed into the app's resources). Pinned to a static GPL build; the
+# packed into the app's resources). A static GPL build, latest because
+# upstream deletes old ones; the
 # app only spawns it, so the Apache license of dropz is unaffected.
 FFMPEG_URL := https://github.com/BtbN/FFmpeg-Builds/releases/latest/download/ffmpeg-master-latest-linux64-gpl.tar.xz
 bin/ffmpeg:
@@ -35,8 +36,8 @@ probe:
 proto:
 	@echo "Generating protobuf code..."
 	@mkdir -p internal/protocol
-	go install google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.11
-	go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@v1.6.1
+	go install google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.12
+	go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@v1.6.2
 	PATH="$(GOBIN):$$PATH" protoc -I=proto -I=include -I=/usr/local/include -I=/usr/include \
         --go_out=internal/protocol/ --go_opt=paths=source_relative \
 		--go-grpc_out=internal/protocol/ --go-grpc_opt=paths=source_relative \
@@ -72,8 +73,7 @@ build-darwin-universal: wifi-helper
 	lipo -create bin/dropz-amd64 bin/dropz-arm64 -output bin/dropz
 	@rm bin/dropz-amd64 bin/dropz-arm64
 
-# CoreWLAN helper: networksetup alone reports success without connecting
-# on macOS 15; the helper scans until the AP is visible first.
+# networksetup alone reports success without connecting on macOS 15
 wifi-helper:
 	@echo "Building wifi_join helper..."
 	@mkdir -p bin
@@ -117,6 +117,6 @@ run:
 
 deps:
 	@echo "Installing dependencies..."
-	go install google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.11
-	go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@v1.6.1
+	go install google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.12
+	go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@v1.6.2
 	go mod tidy

@@ -4,7 +4,7 @@
   import { onDestroy } from 'svelte';
   import { fetchCameraMedia, requestMediaDownload, previewMedia, setPreviewSession } from '../lib/grpc/actions.js';
   import { addToast, addLog, openPlayer } from '../lib/stores/ui.svelte.js';
-  import { getSyncQueue } from '../lib/stores/sync.svelte.js';
+  import { getSyncEntryForCamera, getPreviewEntry } from '../lib/stores/sync.svelte.js';
   import { findDeviceById } from '../lib/stores/devices.svelte.js';
   import { fromCatalogItem, filterKind, sortItems } from '../lib/media.js';
   import { formatDayLabel, formatClock } from '../lib/format.js';
@@ -25,15 +25,16 @@
   let sortAsc = $state(false);
   let loadedFor = $state(null);
 
-  let syncEntry = $derived(getSyncQueue().find(e => e.cameraId === cameraId));
+  let syncEntry = $derived(getSyncEntryForCamera(cameraId));
+  let previewEntry = $derived(getPreviewEntry(cameraId));
   let device = $derived(findDeviceById(cameraId));
 
   // Session state while armed: live link, connecting, or out of range
   let sessionState = $derived.by(() => {
     if (!device?.previewEnabled) return null;
-    const op = syncEntry?.currentOperation || '';
+    const op = previewEntry?.currentOperation || '';
     if (op.startsWith('Preview session') || op.startsWith('Fetching') || op.startsWith('Converting') || op === 'Preview ready') return 'live';
-    if (device.isSyncing || syncEntry) return 'connecting';
+    if (device.isSyncing || syncEntry || previewEntry) return 'connecting';
     if (!device.isReachable) return 'waiting';
     return 'connecting';
   });
@@ -72,10 +73,11 @@
     }
   });
 
-  // Reload when a sync for this camera finishes: catalog and states changed.
+  // Reload when a sync or preview for this camera finishes: catalog and
+  // states changed.
   let hadSync = $state(false);
   $effect(() => {
-    const syncing = !!syncEntry;
+    const syncing = !!(syncEntry || previewEntry);
     if (hadSync && !syncing) load();
     hadSync = syncing;
   });
@@ -86,11 +88,11 @@
   let pendingPreview = $state(null);
   let lastOp = $state('');
   $effect(() => {
-    const op = syncEntry?.currentOperation || '';
+    const op = previewEntry?.currentOperation || '';
     if (op === lastOp) return;
     lastOp = op;
     if (op === 'Preview ready') load();
-    if (op === 'Preview failed' && pendingPreview) {
+    if (/^Preview( .*)? failed$/.test(op) && pendingPreview) {
       pendingPreview = null;
       addToast('Preview failed, see the diagnostics log', 'error');
     }
@@ -171,7 +173,7 @@
 <div class="browser">
   <MediaToolbar bind:kind bind:sortBy bind:sortAsc>
     {#snippet leading()}
-      <button class="chip" class:active={onlyOnCamera} disabled={onCameraCount === 0}
+      <button class={['chip', { active: onlyOnCamera }]} disabled={onCameraCount === 0}
               onclick={() => onlyOnCamera = !onlyOnCamera}>
         <span class="chip-dot"></span> Not downloaded &middot; {onCameraCount}
       </button>
@@ -187,11 +189,12 @@
         {:else if sessionState === 'waiting'}Waiting for camera
         {:else}Camera link{/if}
       </Button>
-      {#if syncEntry}
+      {#if syncEntry || previewEntry}
         <span class="syncing-badge">
-          <i class="fas fa-spinner fa-spin" aria-hidden="true"></i> {syncEntry.currentOperation || 'Syncing...'}
+          <i class="fas fa-spinner fa-spin" aria-hidden="true"></i> {(syncEntry || previewEntry).currentOperation || 'Syncing...'}
         </span>
-      {:else}
+      {/if}
+      {#if !syncEntry}
         <Button icon="fa-rotate" size="sm" onclick={refreshFromCamera} title="Reconnect to the camera and refresh this catalog">Refresh</Button>
       {/if}
       <Button size="sm" onclick={selectShown} disabled={selectableShown.length === 0 || !!syncEntry}

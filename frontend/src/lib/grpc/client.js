@@ -1,4 +1,4 @@
-// gRPC client singleton — uses window.require to bypass Vite bundling
+// gRPC client singleton: uses window.require to bypass Vite bundling
 const path = window.require('path');
 const appRoot = window.__appRoot;
 
@@ -21,7 +21,10 @@ const address = window.process?.env?.DROPZ_GRPC_ADDR || '127.0.0.1:50051';
 
 export function getClient() {
   if (!_client) {
-    _client = new serviceGrpc.DropzServiceClient(address, grpc.credentials.createInsecure());
+    _client = new serviceGrpc.DropzServiceClient(address, grpc.credentials.createInsecure(), {
+      // The default 4 MiB cuts off a long sync history or a large library
+      'grpc.max_receive_message_length': -1,
+    });
   }
   return _client;
 }
@@ -48,8 +51,6 @@ export const proto = {
   CreateGroupRequest: goProProto.CreateGroupRequest,
   UpdateGroupRequest: goProProto.UpdateGroupRequest,
   DeleteGroupRequest: goProProto.DeleteGroupRequest,
-  LoadGroupRequest: goProProto.LoadGroupRequest,
-  SaveManagedAsGroupRequest: goProProto.SaveManagedAsGroupRequest,
   MoveCamerasToGroupRequest: goProProto.MoveCamerasToGroupRequest,
   SetGroupSyncRequest: goProProto.SetGroupSyncRequest,
   GetCameraSettingsRequest: goProProto.GetCameraSettingsRequest,

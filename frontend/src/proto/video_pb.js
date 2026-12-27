@@ -13,13 +13,7 @@
 
 var jspb = require('google-protobuf');
 var goog = jspb;
-var global = (function() {
-  if (this) { return this; }
-  if (typeof window !== 'undefined') { return window; }
-  if (typeof global !== 'undefined') { return global; }
-  if (typeof self !== 'undefined') { return self; }
-  return Function('return this')();
-}.call(null));
+var global = globalThis;
 
 var google_protobuf_timestamp_pb = require('google-protobuf/google/protobuf/timestamp_pb.js');
 goog.object.extend(proto, google_protobuf_timestamp_pb);
@@ -209,18 +203,18 @@ proto.dropz.VideoFile.prototype.toObject = function(opt_includeInstance) {
  */
 proto.dropz.VideoFile.toObject = function(includeInstance, msg) {
   var f, obj = {
-    id: jspb.Message.getFieldWithDefault(msg, 1, ""),
-    name: jspb.Message.getFieldWithDefault(msg, 2, ""),
-    path: jspb.Message.getFieldWithDefault(msg, 3, ""),
-    sizeBytes: jspb.Message.getFieldWithDefault(msg, 4, 0),
-    createdAt: (f = msg.getCreatedAt()) && google_protobuf_timestamp_pb.Timestamp.toObject(includeInstance, f),
-    syncedAt: (f = msg.getSyncedAt()) && google_protobuf_timestamp_pb.Timestamp.toObject(includeInstance, f),
-    cameraId: jspb.Message.getFieldWithDefault(msg, 7, ""),
-    mimeType: jspb.Message.getFieldWithDefault(msg, 8, ""),
-    durationSeconds: jspb.Message.getFieldWithDefault(msg, 9, 0),
-    thumbnailPath: jspb.Message.getFieldWithDefault(msg, 10, ""),
-    hasProcessed: jspb.Message.getBooleanFieldWithDefault(msg, 11, false),
-    previewPath: jspb.Message.getFieldWithDefault(msg, 12, "")
+id: jspb.Message.getFieldWithDefault(msg, 1, ""),
+name: jspb.Message.getFieldWithDefault(msg, 2, ""),
+path: jspb.Message.getFieldWithDefault(msg, 3, ""),
+sizeBytes: jspb.Message.getFieldWithDefault(msg, 4, 0),
+createdAt: (f = msg.getCreatedAt()) && google_protobuf_timestamp_pb.Timestamp.toObject(includeInstance, f),
+syncedAt: (f = msg.getSyncedAt()) && google_protobuf_timestamp_pb.Timestamp.toObject(includeInstance, f),
+cameraId: jspb.Message.getFieldWithDefault(msg, 7, ""),
+mimeType: jspb.Message.getFieldWithDefault(msg, 8, ""),
+durationSeconds: jspb.Message.getFieldWithDefault(msg, 9, 0),
+thumbnailPath: jspb.Message.getFieldWithDefault(msg, 10, ""),
+hasProcessed: jspb.Message.getBooleanFieldWithDefault(msg, 11, false),
+previewPath: jspb.Message.getFieldWithDefault(msg, 12, "")
   };
 
   if (includeInstance) {
@@ -233,7 +227,7 @@ proto.dropz.VideoFile.toObject = function(includeInstance, msg) {
 
 /**
  * Deserializes binary data (in protobuf wire format).
- * @param {jspb.ByteSource} bytes The bytes to deserialize.
+ * @param {jspb.binary.bytesource.ByteSource} bytes The bytes to deserialize.
  * @return {!proto.dropz.VideoFile}
  */
 proto.dropz.VideoFile.deserializeBinary = function(bytes) {
@@ -258,15 +252,15 @@ proto.dropz.VideoFile.deserializeBinaryFromReader = function(msg, reader) {
     var field = reader.getFieldNumber();
     switch (field) {
     case 1:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.setId(value);
       break;
     case 2:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.setName(value);
       break;
     case 3:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.setPath(value);
       break;
     case 4:
@@ -284,11 +278,11 @@ proto.dropz.VideoFile.deserializeBinaryFromReader = function(msg, reader) {
       msg.setSyncedAt(value);
       break;
     case 7:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.setCameraId(value);
       break;
     case 8:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.setMimeType(value);
       break;
     case 9:
@@ -296,7 +290,7 @@ proto.dropz.VideoFile.deserializeBinaryFromReader = function(msg, reader) {
       msg.setDurationSeconds(value);
       break;
     case 10:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.setThumbnailPath(value);
       break;
     case 11:
@@ -304,7 +298,7 @@ proto.dropz.VideoFile.deserializeBinaryFromReader = function(msg, reader) {
       msg.setHasProcessed(value);
       break;
     case 12:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.setPreviewPath(value);
       break;
     default:
@@ -711,11 +705,11 @@ proto.dropz.GetVideosRequest.prototype.toObject = function(opt_includeInstance) 
  */
 proto.dropz.GetVideosRequest.toObject = function(includeInstance, msg) {
   var f, obj = {
-    cameraId: jspb.Message.getFieldWithDefault(msg, 1, ""),
-    startDate: (f = msg.getStartDate()) && google_protobuf_timestamp_pb.Timestamp.toObject(includeInstance, f),
-    endDate: (f = msg.getEndDate()) && google_protobuf_timestamp_pb.Timestamp.toObject(includeInstance, f),
-    limit: jspb.Message.getFieldWithDefault(msg, 4, 0),
-    offset: jspb.Message.getFieldWithDefault(msg, 5, 0)
+cameraId: jspb.Message.getFieldWithDefault(msg, 1, ""),
+startDate: (f = msg.getStartDate()) && google_protobuf_timestamp_pb.Timestamp.toObject(includeInstance, f),
+endDate: (f = msg.getEndDate()) && google_protobuf_timestamp_pb.Timestamp.toObject(includeInstance, f),
+limit: jspb.Message.getFieldWithDefault(msg, 4, 0),
+offset: jspb.Message.getFieldWithDefault(msg, 5, 0)
   };
 
   if (includeInstance) {
@@ -728,7 +722,7 @@ proto.dropz.GetVideosRequest.toObject = function(includeInstance, msg) {
 
 /**
  * Deserializes binary data (in protobuf wire format).
- * @param {jspb.ByteSource} bytes The bytes to deserialize.
+ * @param {jspb.binary.bytesource.ByteSource} bytes The bytes to deserialize.
  * @return {!proto.dropz.GetVideosRequest}
  */
 proto.dropz.GetVideosRequest.deserializeBinary = function(bytes) {
@@ -753,7 +747,7 @@ proto.dropz.GetVideosRequest.deserializeBinaryFromReader = function(msg, reader)
     var field = reader.getFieldNumber();
     switch (field) {
     case 1:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.setCameraId(value);
       break;
     case 2:
@@ -1010,9 +1004,9 @@ proto.dropz.GetVideosResponse.prototype.toObject = function(opt_includeInstance)
  */
 proto.dropz.GetVideosResponse.toObject = function(includeInstance, msg) {
   var f, obj = {
-    videosList: jspb.Message.toObjectList(msg.getVideosList(),
+videosList: jspb.Message.toObjectList(msg.getVideosList(),
     proto.dropz.VideoFile.toObject, includeInstance),
-    totalCount: jspb.Message.getFieldWithDefault(msg, 2, 0)
+totalCount: jspb.Message.getFieldWithDefault(msg, 2, 0)
   };
 
   if (includeInstance) {
@@ -1025,7 +1019,7 @@ proto.dropz.GetVideosResponse.toObject = function(includeInstance, msg) {
 
 /**
  * Deserializes binary data (in protobuf wire format).
- * @param {jspb.ByteSource} bytes The bytes to deserialize.
+ * @param {jspb.binary.bytesource.ByteSource} bytes The bytes to deserialize.
  * @return {!proto.dropz.GetVideosResponse}
  */
 proto.dropz.GetVideosResponse.deserializeBinary = function(bytes) {
@@ -1193,7 +1187,7 @@ proto.dropz.GetVideoKeyframesRequest.prototype.toObject = function(opt_includeIn
  */
 proto.dropz.GetVideoKeyframesRequest.toObject = function(includeInstance, msg) {
   var f, obj = {
-    videoPath: jspb.Message.getFieldWithDefault(msg, 1, "")
+videoPath: jspb.Message.getFieldWithDefault(msg, 1, "")
   };
 
   if (includeInstance) {
@@ -1206,7 +1200,7 @@ proto.dropz.GetVideoKeyframesRequest.toObject = function(includeInstance, msg) {
 
 /**
  * Deserializes binary data (in protobuf wire format).
- * @param {jspb.ByteSource} bytes The bytes to deserialize.
+ * @param {jspb.binary.bytesource.ByteSource} bytes The bytes to deserialize.
  * @return {!proto.dropz.GetVideoKeyframesRequest}
  */
 proto.dropz.GetVideoKeyframesRequest.deserializeBinary = function(bytes) {
@@ -1231,7 +1225,7 @@ proto.dropz.GetVideoKeyframesRequest.deserializeBinaryFromReader = function(msg,
     var field = reader.getFieldNumber();
     switch (field) {
     case 1:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.setVideoPath(value);
       break;
     default:
@@ -1330,8 +1324,8 @@ proto.dropz.GetVideoKeyframesResponse.prototype.toObject = function(opt_includeI
  */
 proto.dropz.GetVideoKeyframesResponse.toObject = function(includeInstance, msg) {
   var f, obj = {
-    keyframeMsList: (f = jspb.Message.getRepeatedField(msg, 1)) == null ? undefined : f,
-    durationMs: jspb.Message.getFieldWithDefault(msg, 2, 0)
+keyframeMsList: (f = jspb.Message.getRepeatedField(msg, 1)) == null ? undefined : f,
+durationMs: jspb.Message.getFieldWithDefault(msg, 2, 0)
   };
 
   if (includeInstance) {
@@ -1344,7 +1338,7 @@ proto.dropz.GetVideoKeyframesResponse.toObject = function(includeInstance, msg) 
 
 /**
  * Deserializes binary data (in protobuf wire format).
- * @param {jspb.ByteSource} bytes The bytes to deserialize.
+ * @param {jspb.binary.bytesource.ByteSource} bytes The bytes to deserialize.
  * @return {!proto.dropz.GetVideoKeyframesResponse}
  */
 proto.dropz.GetVideoKeyframesResponse.deserializeBinary = function(bytes) {
@@ -1369,10 +1363,7 @@ proto.dropz.GetVideoKeyframesResponse.deserializeBinaryFromReader = function(msg
     var field = reader.getFieldNumber();
     switch (field) {
     case 1:
-      var values = /** @type {!Array<number>} */ (reader.isDelimited() ? reader.readPackedInt64() : [reader.readInt64()]);
-      for (var i = 0; i < values.length; i++) {
-        msg.addKeyframeMs(values[i]);
-      }
+      reader.readPackableInt64Into(msg.getKeyframeMsList());
       break;
     case 2:
       var value = /** @type {number} */ (reader.readInt64());
@@ -1511,9 +1502,9 @@ proto.dropz.TrimVideoRequest.prototype.toObject = function(opt_includeInstance) 
  */
 proto.dropz.TrimVideoRequest.toObject = function(includeInstance, msg) {
   var f, obj = {
-    videoPath: jspb.Message.getFieldWithDefault(msg, 1, ""),
-    startMs: jspb.Message.getFieldWithDefault(msg, 2, 0),
-    endMs: jspb.Message.getFieldWithDefault(msg, 3, 0)
+videoPath: jspb.Message.getFieldWithDefault(msg, 1, ""),
+startMs: jspb.Message.getFieldWithDefault(msg, 2, 0),
+endMs: jspb.Message.getFieldWithDefault(msg, 3, 0)
   };
 
   if (includeInstance) {
@@ -1526,7 +1517,7 @@ proto.dropz.TrimVideoRequest.toObject = function(includeInstance, msg) {
 
 /**
  * Deserializes binary data (in protobuf wire format).
- * @param {jspb.ByteSource} bytes The bytes to deserialize.
+ * @param {jspb.binary.bytesource.ByteSource} bytes The bytes to deserialize.
  * @return {!proto.dropz.TrimVideoRequest}
  */
 proto.dropz.TrimVideoRequest.deserializeBinary = function(bytes) {
@@ -1551,7 +1542,7 @@ proto.dropz.TrimVideoRequest.deserializeBinaryFromReader = function(msg, reader)
     var field = reader.getFieldNumber();
     switch (field) {
     case 1:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.setVideoPath(value);
       break;
     case 2:
@@ -1701,13 +1692,12 @@ proto.dropz.TrimVideoResponse.prototype.toObject = function(opt_includeInstance)
  */
 proto.dropz.TrimVideoResponse.toObject = function(includeInstance, msg) {
   var f, obj = {
-    outputPath: jspb.Message.getFieldWithDefault(msg, 1, ""),
-    name: jspb.Message.getFieldWithDefault(msg, 2, ""),
-    thumbnailPath: jspb.Message.getFieldWithDefault(msg, 3, ""),
-    previewPath: jspb.Message.getFieldWithDefault(msg, 4, ""),
-    sizeBytes: jspb.Message.getFieldWithDefault(msg, 5, 0),
-    startMs: jspb.Message.getFieldWithDefault(msg, 6, 0),
-    endMs: jspb.Message.getFieldWithDefault(msg, 7, 0)
+outputPath: jspb.Message.getFieldWithDefault(msg, 1, ""),
+name: jspb.Message.getFieldWithDefault(msg, 2, ""),
+thumbnailPath: jspb.Message.getFieldWithDefault(msg, 3, ""),
+sizeBytes: jspb.Message.getFieldWithDefault(msg, 5, 0),
+startMs: jspb.Message.getFieldWithDefault(msg, 6, 0),
+endMs: jspb.Message.getFieldWithDefault(msg, 7, 0)
   };
 
   if (includeInstance) {
@@ -1720,7 +1710,7 @@ proto.dropz.TrimVideoResponse.toObject = function(includeInstance, msg) {
 
 /**
  * Deserializes binary data (in protobuf wire format).
- * @param {jspb.ByteSource} bytes The bytes to deserialize.
+ * @param {jspb.binary.bytesource.ByteSource} bytes The bytes to deserialize.
  * @return {!proto.dropz.TrimVideoResponse}
  */
 proto.dropz.TrimVideoResponse.deserializeBinary = function(bytes) {
@@ -1745,20 +1735,16 @@ proto.dropz.TrimVideoResponse.deserializeBinaryFromReader = function(msg, reader
     var field = reader.getFieldNumber();
     switch (field) {
     case 1:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.setOutputPath(value);
       break;
     case 2:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.setName(value);
       break;
     case 3:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.setThumbnailPath(value);
-      break;
-    case 4:
-      var value = /** @type {string} */ (reader.readString());
-      msg.setPreviewPath(value);
       break;
     case 5:
       var value = /** @type {number} */ (reader.readInt64());
@@ -1819,13 +1805,6 @@ proto.dropz.TrimVideoResponse.serializeBinaryToWriter = function(message, writer
   if (f.length > 0) {
     writer.writeString(
       3,
-      f
-    );
-  }
-  f = message.getPreviewPath();
-  if (f.length > 0) {
-    writer.writeString(
-      4,
       f
     );
   }
@@ -1904,24 +1883,6 @@ proto.dropz.TrimVideoResponse.prototype.getThumbnailPath = function() {
  */
 proto.dropz.TrimVideoResponse.prototype.setThumbnailPath = function(value) {
   return jspb.Message.setProto3StringField(this, 3, value);
-};
-
-
-/**
- * optional string preview_path = 4;
- * @return {string}
- */
-proto.dropz.TrimVideoResponse.prototype.getPreviewPath = function() {
-  return /** @type {string} */ (jspb.Message.getFieldWithDefault(this, 4, ""));
-};
-
-
-/**
- * @param {string} value
- * @return {!proto.dropz.TrimVideoResponse} returns this
- */
-proto.dropz.TrimVideoResponse.prototype.setPreviewPath = function(value) {
-  return jspb.Message.setProto3StringField(this, 4, value);
 };
 
 

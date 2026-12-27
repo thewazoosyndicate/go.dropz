@@ -634,7 +634,6 @@ func (s *DropzServer) TrimVideo(ctx context.Context, req *protocol.TrimVideoRequ
 		OutputPath:    result.OutputPath,
 		Name:          result.Name,
 		ThumbnailPath: result.ThumbnailPath,
-		PreviewPath:   result.PreviewPath,
 		SizeBytes:     result.SizeBytes,
 		StartMs:       result.StartMs,
 		EndMs:         result.EndMs,

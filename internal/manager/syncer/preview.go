@@ -408,48 +408,59 @@ func (c *Coordinator) GeneratePreviewFile(src string) (string, error) {
 		sidecar = ""
 	}
 
-	c.mutex.Lock()
-	if c.previewGen == nil {
-		c.previewGen = make(map[string]*previewGen)
-	}
-	g, running := c.previewGen[src]
-	if !running {
-		g = &previewGen{done: make(chan struct{})}
-		c.previewGen[src] = g
-	}
-	c.mutex.Unlock()
-
-	if running {
-		<-g.done
-		if g.err != nil {
-			return "", g.err
+	err := c.generateOnce(out, func(ctx context.Context) error {
+		c.log.Info("Generating library preview", "src", src)
+		if err := c.transcode(ctx, src, out); err != nil {
+			c.log.Warn("Library preview transcode failed", "src", src, "err", err)
+			return err
 		}
-		return out, nil
-	}
-
-	defer func() {
-		c.mutex.Lock()
-		delete(c.previewGen, src)
-		c.mutex.Unlock()
-		close(g.done)
-	}()
-
-	ctx, cancel := context.WithTimeout(c.ctx, 15*time.Minute)
-	defer cancel()
-	if err := os.MkdirAll(filepath.Dir(out), 0755); err != nil {
-		g.err = err
+		if sidecar != "" {
+			_ = os.Remove(sidecar)
+		}
+		return nil
+	})
+	if err != nil {
 		return "", err
-	}
-	c.log.Info("Generating library preview", "src", src)
-	if err := c.transcode(ctx, src, out); err != nil {
-		c.log.Warn("Library preview transcode failed", "src", src, "err", err)
-		g.err = err
-		return "", err
-	}
-	if sidecar != "" {
-		_ = os.Remove(sidecar)
 	}
 	return out, nil
+}
+
+// generateOnce runs generate for the preview at out. Whoever asks for the same one
+// meanwhile waits for it and gets its result.
+func (c *Coordinator) generateOnce(out string, generate func(context.Context) error) error {
+	g, first := c.claimPreview(out)
+	if !first {
+		<-g.done
+		return g.err
+	}
+	c.finishPreview(g, out, generate)
+	return g.err
+}
+
+func (c *Coordinator) claimPreview(out string) (*previewGen, bool) {
+	c.mutex.Lock()
+	defer c.mutex.Unlock()
+	if g, running := c.previewGen[out]; running {
+		return g, false
+	}
+	g := &previewGen{done: make(chan struct{})}
+	if c.previewGen == nil {
+		c.previewGen = map[string]*previewGen{}
+	}
+	c.previewGen[out] = g
+	return g, true
+}
+
+func (c *Coordinator) finishPreview(g *previewGen, out string, generate func(context.Context) error) {
+	ctx, cancel := context.WithTimeout(c.ctx, 15*time.Minute)
+	defer cancel()
+	if g.err = os.MkdirAll(filepath.Dir(out), 0755); g.err == nil {
+		g.err = generate(ctx)
+	}
+	c.mutex.Lock()
+	delete(c.previewGen, out)
+	c.mutex.Unlock()
+	close(g.done)
 }
 
 type previewGen struct {

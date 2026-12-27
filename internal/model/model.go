@@ -330,7 +330,6 @@ type TrimResult struct {
 	OutputPath    string
 	Name          string
 	ThumbnailPath string
-	PreviewPath   string
 	SizeBytes     int64
 	StartMs       int64
 	EndMs         int64

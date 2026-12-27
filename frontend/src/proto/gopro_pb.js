@@ -13,13 +13,7 @@
 
 var jspb = require('google-protobuf');
 var goog = jspb;
-var global = (function() {
-  if (this) { return this; }
-  if (typeof window !== 'undefined') { return window; }
-  if (typeof global !== 'undefined') { return global; }
-  if (typeof self !== 'undefined') { return self; }
-  return Function('return this')();
-}.call(null));
+var global = globalThis;
 
 var common_pb = require('./common_pb.js');
 goog.object.extend(proto, common_pb);
@@ -1380,13 +1374,13 @@ proto.dropz.Camera.prototype.toObject = function(opt_includeInstance) {
  */
 proto.dropz.Camera.toObject = function(includeInstance, msg) {
   var f, obj = {
-    id: jspb.Message.getFieldWithDefault(msg, 1, ""),
-    name: jspb.Message.getFieldWithDefault(msg, 2, ""),
-    alias: jspb.Message.getFieldWithDefault(msg, 3, ""),
-    bleAddress: jspb.Message.getFieldWithDefault(msg, 4, ""),
-    wifiSsid: jspb.Message.getFieldWithDefault(msg, 5, ""),
-    wifiPassword: jspb.Message.getFieldWithDefault(msg, 6, ""),
-    rssi: jspb.Message.getFieldWithDefault(msg, 7, 0)
+id: jspb.Message.getFieldWithDefault(msg, 1, ""),
+name: jspb.Message.getFieldWithDefault(msg, 2, ""),
+alias: jspb.Message.getFieldWithDefault(msg, 3, ""),
+bleAddress: jspb.Message.getFieldWithDefault(msg, 4, ""),
+wifiSsid: jspb.Message.getFieldWithDefault(msg, 5, ""),
+wifiPassword: jspb.Message.getFieldWithDefault(msg, 6, ""),
+rssi: jspb.Message.getFieldWithDefault(msg, 7, 0)
   };
 
   if (includeInstance) {
@@ -1399,7 +1393,7 @@ proto.dropz.Camera.toObject = function(includeInstance, msg) {
 
 /**
  * Deserializes binary data (in protobuf wire format).
- * @param {jspb.ByteSource} bytes The bytes to deserialize.
+ * @param {jspb.binary.bytesource.ByteSource} bytes The bytes to deserialize.
  * @return {!proto.dropz.Camera}
  */
 proto.dropz.Camera.deserializeBinary = function(bytes) {
@@ -1424,27 +1418,27 @@ proto.dropz.Camera.deserializeBinaryFromReader = function(msg, reader) {
     var field = reader.getFieldNumber();
     switch (field) {
     case 1:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.setId(value);
       break;
     case 2:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.setName(value);
       break;
     case 3:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.setAlias(value);
       break;
     case 4:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.setBleAddress(value);
       break;
     case 5:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.setWifiSsid(value);
       break;
     case 6:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.setWifiPassword(value);
       break;
     case 7:
@@ -1690,20 +1684,20 @@ proto.dropz.CameraStatus.prototype.toObject = function(opt_includeInstance) {
  */
 proto.dropz.CameraStatus.toObject = function(includeInstance, msg) {
   var f, obj = {
-    lastSeen: (f = msg.getLastSeen()) && google_protobuf_timestamp_pb.Timestamp.toObject(includeInstance, f),
-    lastSynced: (f = msg.getLastSynced()) && google_protobuf_timestamp_pb.Timestamp.toObject(includeInstance, f),
-    isPairing: jspb.Message.getBooleanFieldWithDefault(msg, 3, false),
-    isPaired: jspb.Message.getBooleanFieldWithDefault(msg, 4, false),
-    isManaged: jspb.Message.getBooleanFieldWithDefault(msg, 5, false),
-    isReachable: jspb.Message.getBooleanFieldWithDefault(msg, 6, false),
-    isSynced: jspb.Message.getBooleanFieldWithDefault(msg, 7, false),
-    isSyncing: jspb.Message.getBooleanFieldWithDefault(msg, 8, false),
-    lastSyncError: jspb.Message.getFieldWithDefault(msg, 9, ""),
-    inPairingMode: jspb.Message.getBooleanFieldWithDefault(msg, 10, false),
-    previewEnabled: jspb.Message.getBooleanFieldWithDefault(msg, 11, false),
-    newMediaCount: jspb.Message.getFieldWithDefault(msg, 12, 0),
-    onlyOnCameraCount: jspb.Message.getFieldWithDefault(msg, 13, 0),
-    onlyOnCameraBytes: jspb.Message.getFieldWithDefault(msg, 14, 0)
+lastSeen: (f = msg.getLastSeen()) && google_protobuf_timestamp_pb.Timestamp.toObject(includeInstance, f),
+lastSynced: (f = msg.getLastSynced()) && google_protobuf_timestamp_pb.Timestamp.toObject(includeInstance, f),
+isPairing: jspb.Message.getBooleanFieldWithDefault(msg, 3, false),
+isPaired: jspb.Message.getBooleanFieldWithDefault(msg, 4, false),
+isManaged: jspb.Message.getBooleanFieldWithDefault(msg, 5, false),
+isReachable: jspb.Message.getBooleanFieldWithDefault(msg, 6, false),
+isSynced: jspb.Message.getBooleanFieldWithDefault(msg, 7, false),
+isSyncing: jspb.Message.getBooleanFieldWithDefault(msg, 8, false),
+lastSyncError: jspb.Message.getFieldWithDefault(msg, 9, ""),
+inPairingMode: jspb.Message.getBooleanFieldWithDefault(msg, 10, false),
+previewEnabled: jspb.Message.getBooleanFieldWithDefault(msg, 11, false),
+newMediaCount: jspb.Message.getFieldWithDefault(msg, 12, 0),
+onlyOnCameraCount: jspb.Message.getFieldWithDefault(msg, 13, 0),
+onlyOnCameraBytes: jspb.Message.getFieldWithDefault(msg, 14, 0)
   };
 
   if (includeInstance) {
@@ -1716,7 +1710,7 @@ proto.dropz.CameraStatus.toObject = function(includeInstance, msg) {
 
 /**
  * Deserializes binary data (in protobuf wire format).
- * @param {jspb.ByteSource} bytes The bytes to deserialize.
+ * @param {jspb.binary.bytesource.ByteSource} bytes The bytes to deserialize.
  * @return {!proto.dropz.CameraStatus}
  */
 proto.dropz.CameraStatus.deserializeBinary = function(bytes) {
@@ -1775,7 +1769,7 @@ proto.dropz.CameraStatus.deserializeBinaryFromReader = function(msg, reader) {
       msg.setIsSyncing(value);
       break;
     case 9:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.setLastSyncError(value);
       break;
     case 10:
@@ -2252,16 +2246,16 @@ proto.dropz.CameraMetadata.prototype.toObject = function(opt_includeInstance) {
  */
 proto.dropz.CameraMetadata.toObject = function(includeInstance, msg) {
   var f, obj = {
-    id: jspb.Message.getFieldWithDefault(msg, 1, ""),
-    firmwareVersion: jspb.Message.getFieldWithDefault(msg, 2, ""),
-    model: jspb.Message.getFieldWithDefault(msg, 3, ""),
-    serialNumber: jspb.Message.getFieldWithDefault(msg, 4, ""),
-    batteryLevel: jspb.Message.getFieldWithDefault(msg, 5, 0),
-    hardwareVersion: jspb.Message.getFieldWithDefault(msg, 7, ""),
-    numPhotos: jspb.Message.getFieldWithDefault(msg, 8, 0),
-    numVideos: jspb.Message.getFieldWithDefault(msg, 9, 0),
-    sdCardStatus: jspb.Message.getFieldWithDefault(msg, 10, 0),
-    remainingSpaceKb: jspb.Message.getFieldWithDefault(msg, 11, 0)
+id: jspb.Message.getFieldWithDefault(msg, 1, ""),
+firmwareVersion: jspb.Message.getFieldWithDefault(msg, 2, ""),
+model: jspb.Message.getFieldWithDefault(msg, 3, ""),
+serialNumber: jspb.Message.getFieldWithDefault(msg, 4, ""),
+batteryLevel: jspb.Message.getFieldWithDefault(msg, 5, 0),
+hardwareVersion: jspb.Message.getFieldWithDefault(msg, 7, ""),
+numPhotos: jspb.Message.getFieldWithDefault(msg, 8, 0),
+numVideos: jspb.Message.getFieldWithDefault(msg, 9, 0),
+sdCardStatus: jspb.Message.getFieldWithDefault(msg, 10, 0),
+remainingSpaceKb: jspb.Message.getFieldWithDefault(msg, 11, 0)
   };
 
   if (includeInstance) {
@@ -2274,7 +2268,7 @@ proto.dropz.CameraMetadata.toObject = function(includeInstance, msg) {
 
 /**
  * Deserializes binary data (in protobuf wire format).
- * @param {jspb.ByteSource} bytes The bytes to deserialize.
+ * @param {jspb.binary.bytesource.ByteSource} bytes The bytes to deserialize.
  * @return {!proto.dropz.CameraMetadata}
  */
 proto.dropz.CameraMetadata.deserializeBinary = function(bytes) {
@@ -2299,19 +2293,19 @@ proto.dropz.CameraMetadata.deserializeBinaryFromReader = function(msg, reader) {
     var field = reader.getFieldNumber();
     switch (field) {
     case 1:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.setId(value);
       break;
     case 2:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.setFirmwareVersion(value);
       break;
     case 3:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.setModel(value);
       break;
     case 4:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.setSerialNumber(value);
       break;
     case 5:
@@ -2319,7 +2313,7 @@ proto.dropz.CameraMetadata.deserializeBinaryFromReader = function(msg, reader) {
       msg.setBatteryLevel(value);
       break;
     case 7:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.setHardwareVersion(value);
       break;
     case 8:
@@ -2652,10 +2646,10 @@ proto.dropz.CameraWithState.prototype.toObject = function(opt_includeInstance) {
  */
 proto.dropz.CameraWithState.toObject = function(includeInstance, msg) {
   var f, obj = {
-    camera: (f = msg.getCamera()) && proto.dropz.Camera.toObject(includeInstance, f),
-    status: (f = msg.getStatus()) && proto.dropz.CameraStatus.toObject(includeInstance, f),
-    groupId: jspb.Message.getFieldWithDefault(msg, 3, ""),
-    metadata: (f = msg.getMetadata()) && proto.dropz.CameraMetadata.toObject(includeInstance, f)
+camera: (f = msg.getCamera()) && proto.dropz.Camera.toObject(includeInstance, f),
+status: (f = msg.getStatus()) && proto.dropz.CameraStatus.toObject(includeInstance, f),
+groupId: jspb.Message.getFieldWithDefault(msg, 3, ""),
+metadata: (f = msg.getMetadata()) && proto.dropz.CameraMetadata.toObject(includeInstance, f)
   };
 
   if (includeInstance) {
@@ -2668,7 +2662,7 @@ proto.dropz.CameraWithState.toObject = function(includeInstance, msg) {
 
 /**
  * Deserializes binary data (in protobuf wire format).
- * @param {jspb.ByteSource} bytes The bytes to deserialize.
+ * @param {jspb.binary.bytesource.ByteSource} bytes The bytes to deserialize.
  * @return {!proto.dropz.CameraWithState}
  */
 proto.dropz.CameraWithState.deserializeBinary = function(bytes) {
@@ -2703,7 +2697,7 @@ proto.dropz.CameraWithState.deserializeBinaryFromReader = function(msg, reader) 
       msg.setStatus(value);
       break;
     case 3:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.setGroupId(value);
       break;
     case 4:
@@ -2935,7 +2929,7 @@ proto.dropz.DiscoveredCamera.prototype.toObject = function(opt_includeInstance) 
  */
 proto.dropz.DiscoveredCamera.toObject = function(includeInstance, msg) {
   var f, obj = {
-    cameraState: (f = msg.getCameraState()) && proto.dropz.CameraWithState.toObject(includeInstance, f)
+cameraState: (f = msg.getCameraState()) && proto.dropz.CameraWithState.toObject(includeInstance, f)
   };
 
   if (includeInstance) {
@@ -2948,7 +2942,7 @@ proto.dropz.DiscoveredCamera.toObject = function(includeInstance, msg) {
 
 /**
  * Deserializes binary data (in protobuf wire format).
- * @param {jspb.ByteSource} bytes The bytes to deserialize.
+ * @param {jspb.binary.bytesource.ByteSource} bytes The bytes to deserialize.
  * @return {!proto.dropz.DiscoveredCamera}
  */
 proto.dropz.DiscoveredCamera.deserializeBinary = function(bytes) {
@@ -3086,7 +3080,7 @@ proto.dropz.ManagedCamera.prototype.toObject = function(opt_includeInstance) {
  */
 proto.dropz.ManagedCamera.toObject = function(includeInstance, msg) {
   var f, obj = {
-    cameraState: (f = msg.getCameraState()) && proto.dropz.CameraWithState.toObject(includeInstance, f)
+cameraState: (f = msg.getCameraState()) && proto.dropz.CameraWithState.toObject(includeInstance, f)
   };
 
   if (includeInstance) {
@@ -3099,7 +3093,7 @@ proto.dropz.ManagedCamera.toObject = function(includeInstance, msg) {
 
 /**
  * Deserializes binary data (in protobuf wire format).
- * @param {jspb.ByteSource} bytes The bytes to deserialize.
+ * @param {jspb.binary.bytesource.ByteSource} bytes The bytes to deserialize.
  * @return {!proto.dropz.ManagedCamera}
  */
 proto.dropz.ManagedCamera.deserializeBinary = function(bytes) {
@@ -3237,14 +3231,14 @@ proto.dropz.SyncFile.prototype.toObject = function(opt_includeInstance) {
  */
 proto.dropz.SyncFile.toObject = function(includeInstance, msg) {
   var f, obj = {
-    name: jspb.Message.getFieldWithDefault(msg, 1, ""),
-    cameraPath: jspb.Message.getFieldWithDefault(msg, 2, ""),
-    sizeBytes: jspb.Message.getFieldWithDefault(msg, 3, 0),
-    state: jspb.Message.getFieldWithDefault(msg, 4, 0),
-    bytesDone: jspb.Message.getFieldWithDefault(msg, 5, 0),
-    error: jspb.Message.getFieldWithDefault(msg, 6, ""),
-    localPath: jspb.Message.getFieldWithDefault(msg, 7, ""),
-    durationMs: jspb.Message.getFieldWithDefault(msg, 8, 0)
+name: jspb.Message.getFieldWithDefault(msg, 1, ""),
+cameraPath: jspb.Message.getFieldWithDefault(msg, 2, ""),
+sizeBytes: jspb.Message.getFieldWithDefault(msg, 3, 0),
+state: jspb.Message.getFieldWithDefault(msg, 4, 0),
+bytesDone: jspb.Message.getFieldWithDefault(msg, 5, 0),
+error: jspb.Message.getFieldWithDefault(msg, 6, ""),
+localPath: jspb.Message.getFieldWithDefault(msg, 7, ""),
+durationMs: jspb.Message.getFieldWithDefault(msg, 8, 0)
   };
 
   if (includeInstance) {
@@ -3257,7 +3251,7 @@ proto.dropz.SyncFile.toObject = function(includeInstance, msg) {
 
 /**
  * Deserializes binary data (in protobuf wire format).
- * @param {jspb.ByteSource} bytes The bytes to deserialize.
+ * @param {jspb.binary.bytesource.ByteSource} bytes The bytes to deserialize.
  * @return {!proto.dropz.SyncFile}
  */
 proto.dropz.SyncFile.deserializeBinary = function(bytes) {
@@ -3282,11 +3276,11 @@ proto.dropz.SyncFile.deserializeBinaryFromReader = function(msg, reader) {
     var field = reader.getFieldNumber();
     switch (field) {
     case 1:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.setName(value);
       break;
     case 2:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.setCameraPath(value);
       break;
     case 3:
@@ -3302,11 +3296,11 @@ proto.dropz.SyncFile.deserializeBinaryFromReader = function(msg, reader) {
       msg.setBytesDone(value);
       break;
     case 6:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.setError(value);
       break;
     case 7:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.setLocalPath(value);
       break;
     case 8:
@@ -3577,9 +3571,9 @@ proto.dropz.SyncPhaseTiming.prototype.toObject = function(opt_includeInstance) {
  */
 proto.dropz.SyncPhaseTiming.toObject = function(includeInstance, msg) {
   var f, obj = {
-    phase: jspb.Message.getFieldWithDefault(msg, 1, 0),
-    startedAt: (f = msg.getStartedAt()) && google_protobuf_timestamp_pb.Timestamp.toObject(includeInstance, f),
-    finishedAt: (f = msg.getFinishedAt()) && google_protobuf_timestamp_pb.Timestamp.toObject(includeInstance, f)
+phase: jspb.Message.getFieldWithDefault(msg, 1, 0),
+startedAt: (f = msg.getStartedAt()) && google_protobuf_timestamp_pb.Timestamp.toObject(includeInstance, f),
+finishedAt: (f = msg.getFinishedAt()) && google_protobuf_timestamp_pb.Timestamp.toObject(includeInstance, f)
   };
 
   if (includeInstance) {
@@ -3592,7 +3586,7 @@ proto.dropz.SyncPhaseTiming.toObject = function(includeInstance, msg) {
 
 /**
  * Deserializes binary data (in protobuf wire format).
- * @param {jspb.ByteSource} bytes The bytes to deserialize.
+ * @param {jspb.binary.bytesource.ByteSource} bytes The bytes to deserialize.
  * @return {!proto.dropz.SyncPhaseTiming}
  */
 proto.dropz.SyncPhaseTiming.deserializeBinary = function(bytes) {
@@ -3816,28 +3810,28 @@ proto.dropz.SyncQueueEntry.prototype.toObject = function(opt_includeInstance) {
  */
 proto.dropz.SyncQueueEntry.toObject = function(includeInstance, msg) {
   var f, obj = {
-    cameraId: jspb.Message.getFieldWithDefault(msg, 1, ""),
-    queuedAt: (f = msg.getQueuedAt()) && google_protobuf_timestamp_pb.Timestamp.toObject(includeInstance, f),
-    priority: jspb.Message.getFieldWithDefault(msg, 3, 0),
-    progressPercent: jspb.Message.getFieldWithDefault(msg, 4, 0),
-    currentOperation: jspb.Message.getFieldWithDefault(msg, 5, ""),
-    fileIndex: jspb.Message.getFieldWithDefault(msg, 6, 0),
-    fileCount: jspb.Message.getFieldWithDefault(msg, 7, 0),
-    fileName: jspb.Message.getFieldWithDefault(msg, 8, ""),
-    fileBytes: jspb.Message.getFieldWithDefault(msg, 9, 0),
-    fileTotal: jspb.Message.getFieldWithDefault(msg, 10, 0),
-    bytesDone: jspb.Message.getFieldWithDefault(msg, 11, 0),
-    bytesTotal: jspb.Message.getFieldWithDefault(msg, 12, 0),
-    rateBps: jspb.Message.getFieldWithDefault(msg, 13, 0),
-    startedAt: (f = msg.getStartedAt()) && google_protobuf_timestamp_pb.Timestamp.toObject(includeInstance, f),
-    phase: jspb.Message.getFieldWithDefault(msg, 15, 0),
-    phasesList: jspb.Message.toObjectList(msg.getPhasesList(),
+cameraId: jspb.Message.getFieldWithDefault(msg, 1, ""),
+queuedAt: (f = msg.getQueuedAt()) && google_protobuf_timestamp_pb.Timestamp.toObject(includeInstance, f),
+priority: jspb.Message.getFieldWithDefault(msg, 3, 0),
+progressPercent: jspb.Message.getFieldWithDefault(msg, 4, 0),
+currentOperation: jspb.Message.getFieldWithDefault(msg, 5, ""),
+fileIndex: jspb.Message.getFieldWithDefault(msg, 6, 0),
+fileCount: jspb.Message.getFieldWithDefault(msg, 7, 0),
+fileName: jspb.Message.getFieldWithDefault(msg, 8, ""),
+fileBytes: jspb.Message.getFieldWithDefault(msg, 9, 0),
+fileTotal: jspb.Message.getFieldWithDefault(msg, 10, 0),
+bytesDone: jspb.Message.getFieldWithDefault(msg, 11, 0),
+bytesTotal: jspb.Message.getFieldWithDefault(msg, 12, 0),
+rateBps: jspb.Message.getFieldWithDefault(msg, 13, 0),
+startedAt: (f = msg.getStartedAt()) && google_protobuf_timestamp_pb.Timestamp.toObject(includeInstance, f),
+phase: jspb.Message.getFieldWithDefault(msg, 15, 0),
+phasesList: jspb.Message.toObjectList(msg.getPhasesList(),
     proto.dropz.SyncPhaseTiming.toObject, includeInstance),
-    filesList: jspb.Message.toObjectList(msg.getFilesList(),
+filesList: jspb.Message.toObjectList(msg.getFilesList(),
     proto.dropz.SyncFile.toObject, includeInstance),
-    stepIndex: jspb.Message.getFieldWithDefault(msg, 18, 0),
-    stepCount: jspb.Message.getFieldWithDefault(msg, 19, 0),
-    preview: jspb.Message.getBooleanFieldWithDefault(msg, 20, false)
+stepIndex: jspb.Message.getFieldWithDefault(msg, 18, 0),
+stepCount: jspb.Message.getFieldWithDefault(msg, 19, 0),
+preview: jspb.Message.getBooleanFieldWithDefault(msg, 20, false)
   };
 
   if (includeInstance) {
@@ -3850,7 +3844,7 @@ proto.dropz.SyncQueueEntry.toObject = function(includeInstance, msg) {
 
 /**
  * Deserializes binary data (in protobuf wire format).
- * @param {jspb.ByteSource} bytes The bytes to deserialize.
+ * @param {jspb.binary.bytesource.ByteSource} bytes The bytes to deserialize.
  * @return {!proto.dropz.SyncQueueEntry}
  */
 proto.dropz.SyncQueueEntry.deserializeBinary = function(bytes) {
@@ -3875,7 +3869,7 @@ proto.dropz.SyncQueueEntry.deserializeBinaryFromReader = function(msg, reader) {
     var field = reader.getFieldNumber();
     switch (field) {
     case 1:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.setCameraId(value);
       break;
     case 2:
@@ -3892,7 +3886,7 @@ proto.dropz.SyncQueueEntry.deserializeBinaryFromReader = function(msg, reader) {
       msg.setProgressPercent(value);
       break;
     case 5:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.setCurrentOperation(value);
       break;
     case 6:
@@ -3904,7 +3898,7 @@ proto.dropz.SyncQueueEntry.deserializeBinaryFromReader = function(msg, reader) {
       msg.setFileCount(value);
       break;
     case 8:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.setFileName(value);
       break;
     case 9:
@@ -4611,24 +4605,24 @@ proto.dropz.SyncSession.prototype.toObject = function(opt_includeInstance) {
  */
 proto.dropz.SyncSession.toObject = function(includeInstance, msg) {
   var f, obj = {
-    id: jspb.Message.getFieldWithDefault(msg, 1, ""),
-    cameraId: jspb.Message.getFieldWithDefault(msg, 2, ""),
-    startedAt: (f = msg.getStartedAt()) && google_protobuf_timestamp_pb.Timestamp.toObject(includeInstance, f),
-    finishedAt: (f = msg.getFinishedAt()) && google_protobuf_timestamp_pb.Timestamp.toObject(includeInstance, f),
-    outcome: jspb.Message.getFieldWithDefault(msg, 5, 0),
-    error: jspb.Message.getFieldWithDefault(msg, 6, ""),
-    failedStep: jspb.Message.getFieldWithDefault(msg, 7, ""),
-    stepIndex: jspb.Message.getFieldWithDefault(msg, 8, 0),
-    stepCount: jspb.Message.getFieldWithDefault(msg, 9, 0),
-    filesDownloaded: jspb.Message.getFieldWithDefault(msg, 10, 0),
-    filesFailed: jspb.Message.getFieldWithDefault(msg, 11, 0),
-    filesSkipped: jspb.Message.getFieldWithDefault(msg, 12, 0),
-    bytesDownloaded: jspb.Message.getFieldWithDefault(msg, 13, 0),
-    filesList: jspb.Message.toObjectList(msg.getFilesList(),
+id: jspb.Message.getFieldWithDefault(msg, 1, ""),
+cameraId: jspb.Message.getFieldWithDefault(msg, 2, ""),
+startedAt: (f = msg.getStartedAt()) && google_protobuf_timestamp_pb.Timestamp.toObject(includeInstance, f),
+finishedAt: (f = msg.getFinishedAt()) && google_protobuf_timestamp_pb.Timestamp.toObject(includeInstance, f),
+outcome: jspb.Message.getFieldWithDefault(msg, 5, 0),
+error: jspb.Message.getFieldWithDefault(msg, 6, ""),
+failedStep: jspb.Message.getFieldWithDefault(msg, 7, ""),
+stepIndex: jspb.Message.getFieldWithDefault(msg, 8, 0),
+stepCount: jspb.Message.getFieldWithDefault(msg, 9, 0),
+filesDownloaded: jspb.Message.getFieldWithDefault(msg, 10, 0),
+filesFailed: jspb.Message.getFieldWithDefault(msg, 11, 0),
+filesSkipped: jspb.Message.getFieldWithDefault(msg, 12, 0),
+bytesDownloaded: jspb.Message.getFieldWithDefault(msg, 13, 0),
+filesList: jspb.Message.toObjectList(msg.getFilesList(),
     proto.dropz.SyncFile.toObject, includeInstance),
-    phasesList: jspb.Message.toObjectList(msg.getPhasesList(),
+phasesList: jspb.Message.toObjectList(msg.getPhasesList(),
     proto.dropz.SyncPhaseTiming.toObject, includeInstance),
-    selection: jspb.Message.getBooleanFieldWithDefault(msg, 16, false)
+selection: jspb.Message.getBooleanFieldWithDefault(msg, 16, false)
   };
 
   if (includeInstance) {
@@ -4641,7 +4635,7 @@ proto.dropz.SyncSession.toObject = function(includeInstance, msg) {
 
 /**
  * Deserializes binary data (in protobuf wire format).
- * @param {jspb.ByteSource} bytes The bytes to deserialize.
+ * @param {jspb.binary.bytesource.ByteSource} bytes The bytes to deserialize.
  * @return {!proto.dropz.SyncSession}
  */
 proto.dropz.SyncSession.deserializeBinary = function(bytes) {
@@ -4666,11 +4660,11 @@ proto.dropz.SyncSession.deserializeBinaryFromReader = function(msg, reader) {
     var field = reader.getFieldNumber();
     switch (field) {
     case 1:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.setId(value);
       break;
     case 2:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.setCameraId(value);
       break;
     case 3:
@@ -4688,11 +4682,11 @@ proto.dropz.SyncSession.deserializeBinaryFromReader = function(msg, reader) {
       msg.setOutcome(value);
       break;
     case 6:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.setError(value);
       break;
     case 7:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.setFailedStep(value);
       break;
     case 8:
@@ -5279,8 +5273,8 @@ proto.dropz.GetSyncHistoryRequest.prototype.toObject = function(opt_includeInsta
  */
 proto.dropz.GetSyncHistoryRequest.toObject = function(includeInstance, msg) {
   var f, obj = {
-    limit: jspb.Message.getFieldWithDefault(msg, 1, 0),
-    cameraId: jspb.Message.getFieldWithDefault(msg, 2, "")
+limit: jspb.Message.getFieldWithDefault(msg, 1, 0),
+cameraId: jspb.Message.getFieldWithDefault(msg, 2, "")
   };
 
   if (includeInstance) {
@@ -5293,7 +5287,7 @@ proto.dropz.GetSyncHistoryRequest.toObject = function(includeInstance, msg) {
 
 /**
  * Deserializes binary data (in protobuf wire format).
- * @param {jspb.ByteSource} bytes The bytes to deserialize.
+ * @param {jspb.binary.bytesource.ByteSource} bytes The bytes to deserialize.
  * @return {!proto.dropz.GetSyncHistoryRequest}
  */
 proto.dropz.GetSyncHistoryRequest.deserializeBinary = function(bytes) {
@@ -5322,7 +5316,7 @@ proto.dropz.GetSyncHistoryRequest.deserializeBinaryFromReader = function(msg, re
       msg.setLimit(value);
       break;
     case 2:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.setCameraId(value);
       break;
     default:
@@ -5446,7 +5440,7 @@ proto.dropz.GetSyncHistoryResponse.prototype.toObject = function(opt_includeInst
  */
 proto.dropz.GetSyncHistoryResponse.toObject = function(includeInstance, msg) {
   var f, obj = {
-    sessionsList: jspb.Message.toObjectList(msg.getSessionsList(),
+sessionsList: jspb.Message.toObjectList(msg.getSessionsList(),
     proto.dropz.SyncSession.toObject, includeInstance)
   };
 
@@ -5460,7 +5454,7 @@ proto.dropz.GetSyncHistoryResponse.toObject = function(includeInstance, msg) {
 
 /**
  * Deserializes binary data (in protobuf wire format).
- * @param {jspb.ByteSource} bytes The bytes to deserialize.
+ * @param {jspb.binary.bytesource.ByteSource} bytes The bytes to deserialize.
  * @return {!proto.dropz.GetSyncHistoryResponse}
  */
 proto.dropz.GetSyncHistoryResponse.deserializeBinary = function(bytes) {
@@ -5599,8 +5593,8 @@ proto.dropz.SetCameraAliasRequest.prototype.toObject = function(opt_includeInsta
  */
 proto.dropz.SetCameraAliasRequest.toObject = function(includeInstance, msg) {
   var f, obj = {
-    cameraId: jspb.Message.getFieldWithDefault(msg, 1, ""),
-    alias: jspb.Message.getFieldWithDefault(msg, 2, "")
+cameraId: jspb.Message.getFieldWithDefault(msg, 1, ""),
+alias: jspb.Message.getFieldWithDefault(msg, 2, "")
   };
 
   if (includeInstance) {
@@ -5613,7 +5607,7 @@ proto.dropz.SetCameraAliasRequest.toObject = function(includeInstance, msg) {
 
 /**
  * Deserializes binary data (in protobuf wire format).
- * @param {jspb.ByteSource} bytes The bytes to deserialize.
+ * @param {jspb.binary.bytesource.ByteSource} bytes The bytes to deserialize.
  * @return {!proto.dropz.SetCameraAliasRequest}
  */
 proto.dropz.SetCameraAliasRequest.deserializeBinary = function(bytes) {
@@ -5638,11 +5632,11 @@ proto.dropz.SetCameraAliasRequest.deserializeBinaryFromReader = function(msg, re
     var field = reader.getFieldNumber();
     switch (field) {
     case 1:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.setCameraId(value);
       break;
     case 2:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.setAlias(value);
       break;
     default:
@@ -5759,7 +5753,7 @@ proto.dropz.SetCameraAliasResponse.prototype.toObject = function(opt_includeInst
  */
 proto.dropz.SetCameraAliasResponse.toObject = function(includeInstance, msg) {
   var f, obj = {
-    camera: (f = msg.getCamera()) && proto.dropz.CameraWithState.toObject(includeInstance, f)
+camera: (f = msg.getCamera()) && proto.dropz.CameraWithState.toObject(includeInstance, f)
   };
 
   if (includeInstance) {
@@ -5772,7 +5766,7 @@ proto.dropz.SetCameraAliasResponse.toObject = function(includeInstance, msg) {
 
 /**
  * Deserializes binary data (in protobuf wire format).
- * @param {jspb.ByteSource} bytes The bytes to deserialize.
+ * @param {jspb.binary.bytesource.ByteSource} bytes The bytes to deserialize.
  * @return {!proto.dropz.SetCameraAliasResponse}
  */
 proto.dropz.SetCameraAliasResponse.deserializeBinary = function(bytes) {
@@ -5917,12 +5911,12 @@ proto.dropz.Group.prototype.toObject = function(opt_includeInstance) {
  */
 proto.dropz.Group.toObject = function(includeInstance, msg) {
   var f, obj = {
-    id: jspb.Message.getFieldWithDefault(msg, 1, ""),
-    name: jspb.Message.getFieldWithDefault(msg, 2, ""),
-    cameraIdsList: (f = jspb.Message.getRepeatedField(msg, 3)) == null ? undefined : f,
-    createdAt: (f = msg.getCreatedAt()) && google_protobuf_timestamp_pb.Timestamp.toObject(includeInstance, f),
-    updatedAt: (f = msg.getUpdatedAt()) && google_protobuf_timestamp_pb.Timestamp.toObject(includeInstance, f),
-    syncPaused: jspb.Message.getBooleanFieldWithDefault(msg, 6, false)
+id: jspb.Message.getFieldWithDefault(msg, 1, ""),
+name: jspb.Message.getFieldWithDefault(msg, 2, ""),
+cameraIdsList: (f = jspb.Message.getRepeatedField(msg, 3)) == null ? undefined : f,
+createdAt: (f = msg.getCreatedAt()) && google_protobuf_timestamp_pb.Timestamp.toObject(includeInstance, f),
+updatedAt: (f = msg.getUpdatedAt()) && google_protobuf_timestamp_pb.Timestamp.toObject(includeInstance, f),
+syncPaused: jspb.Message.getBooleanFieldWithDefault(msg, 6, false)
   };
 
   if (includeInstance) {
@@ -5935,7 +5929,7 @@ proto.dropz.Group.toObject = function(includeInstance, msg) {
 
 /**
  * Deserializes binary data (in protobuf wire format).
- * @param {jspb.ByteSource} bytes The bytes to deserialize.
+ * @param {jspb.binary.bytesource.ByteSource} bytes The bytes to deserialize.
  * @return {!proto.dropz.Group}
  */
 proto.dropz.Group.deserializeBinary = function(bytes) {
@@ -5960,15 +5954,15 @@ proto.dropz.Group.deserializeBinaryFromReader = function(msg, reader) {
     var field = reader.getFieldNumber();
     switch (field) {
     case 1:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.setId(value);
       break;
     case 2:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.setName(value);
       break;
     case 3:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.addCameraIds(value);
       break;
     case 4:
@@ -6265,8 +6259,8 @@ proto.dropz.MoveCamerasToGroupRequest.prototype.toObject = function(opt_includeI
  */
 proto.dropz.MoveCamerasToGroupRequest.toObject = function(includeInstance, msg) {
   var f, obj = {
-    cameraIdsList: (f = jspb.Message.getRepeatedField(msg, 1)) == null ? undefined : f,
-    groupId: jspb.Message.getFieldWithDefault(msg, 2, "")
+cameraIdsList: (f = jspb.Message.getRepeatedField(msg, 1)) == null ? undefined : f,
+groupId: jspb.Message.getFieldWithDefault(msg, 2, "")
   };
 
   if (includeInstance) {
@@ -6279,7 +6273,7 @@ proto.dropz.MoveCamerasToGroupRequest.toObject = function(includeInstance, msg) 
 
 /**
  * Deserializes binary data (in protobuf wire format).
- * @param {jspb.ByteSource} bytes The bytes to deserialize.
+ * @param {jspb.binary.bytesource.ByteSource} bytes The bytes to deserialize.
  * @return {!proto.dropz.MoveCamerasToGroupRequest}
  */
 proto.dropz.MoveCamerasToGroupRequest.deserializeBinary = function(bytes) {
@@ -6304,11 +6298,11 @@ proto.dropz.MoveCamerasToGroupRequest.deserializeBinaryFromReader = function(msg
     var field = reader.getFieldNumber();
     switch (field) {
     case 1:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.addCameraIds(value);
       break;
     case 2:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.setGroupId(value);
       break;
     default:
@@ -6444,9 +6438,9 @@ proto.dropz.SetGroupSyncRequest.prototype.toObject = function(opt_includeInstanc
  */
 proto.dropz.SetGroupSyncRequest.toObject = function(includeInstance, msg) {
   var f, obj = {
-    groupId: jspb.Message.getFieldWithDefault(msg, 1, ""),
-    paused: jspb.Message.getBooleanFieldWithDefault(msg, 2, false),
-    exclusive: jspb.Message.getBooleanFieldWithDefault(msg, 3, false)
+groupId: jspb.Message.getFieldWithDefault(msg, 1, ""),
+paused: jspb.Message.getBooleanFieldWithDefault(msg, 2, false),
+exclusive: jspb.Message.getBooleanFieldWithDefault(msg, 3, false)
   };
 
   if (includeInstance) {
@@ -6459,7 +6453,7 @@ proto.dropz.SetGroupSyncRequest.toObject = function(includeInstance, msg) {
 
 /**
  * Deserializes binary data (in protobuf wire format).
- * @param {jspb.ByteSource} bytes The bytes to deserialize.
+ * @param {jspb.binary.bytesource.ByteSource} bytes The bytes to deserialize.
  * @return {!proto.dropz.SetGroupSyncRequest}
  */
 proto.dropz.SetGroupSyncRequest.deserializeBinary = function(bytes) {
@@ -6484,7 +6478,7 @@ proto.dropz.SetGroupSyncRequest.deserializeBinaryFromReader = function(msg, read
     var field = reader.getFieldNumber();
     switch (field) {
     case 1:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.setGroupId(value);
       break;
     case 2:
@@ -6634,7 +6628,7 @@ proto.dropz.GetDiscoveredCamerasRequest.prototype.toObject = function(opt_includ
  */
 proto.dropz.GetDiscoveredCamerasRequest.toObject = function(includeInstance, msg) {
   var f, obj = {
-    changeCounter: jspb.Message.getFieldWithDefault(msg, 1, 0)
+changeCounter: jspb.Message.getFieldWithDefault(msg, 1, 0)
   };
 
   if (includeInstance) {
@@ -6647,7 +6641,7 @@ proto.dropz.GetDiscoveredCamerasRequest.toObject = function(includeInstance, msg
 
 /**
  * Deserializes binary data (in protobuf wire format).
- * @param {jspb.ByteSource} bytes The bytes to deserialize.
+ * @param {jspb.binary.bytesource.ByteSource} bytes The bytes to deserialize.
  * @return {!proto.dropz.GetDiscoveredCamerasRequest}
  */
 proto.dropz.GetDiscoveredCamerasRequest.deserializeBinary = function(bytes) {
@@ -6771,12 +6765,12 @@ proto.dropz.GetDiscoveredCamerasResponse.prototype.toObject = function(opt_inclu
  */
 proto.dropz.GetDiscoveredCamerasResponse.toObject = function(includeInstance, msg) {
   var f, obj = {
-    camerasList: jspb.Message.toObjectList(msg.getCamerasList(),
+camerasList: jspb.Message.toObjectList(msg.getCamerasList(),
     proto.dropz.DiscoveredCamera.toObject, includeInstance),
-    changeCounter: jspb.Message.getFieldWithDefault(msg, 2, 0),
-    noChanges: jspb.Message.getBooleanFieldWithDefault(msg, 3, false),
-    heartbeat: jspb.Message.getBooleanFieldWithDefault(msg, 4, false),
-    bluetoothProblem: jspb.Message.getFieldWithDefault(msg, 5, "")
+changeCounter: jspb.Message.getFieldWithDefault(msg, 2, 0),
+noChanges: jspb.Message.getBooleanFieldWithDefault(msg, 3, false),
+heartbeat: jspb.Message.getBooleanFieldWithDefault(msg, 4, false),
+bluetoothProblem: jspb.Message.getFieldWithDefault(msg, 5, "")
   };
 
   if (includeInstance) {
@@ -6789,7 +6783,7 @@ proto.dropz.GetDiscoveredCamerasResponse.toObject = function(includeInstance, ms
 
 /**
  * Deserializes binary data (in protobuf wire format).
- * @param {jspb.ByteSource} bytes The bytes to deserialize.
+ * @param {jspb.binary.bytesource.ByteSource} bytes The bytes to deserialize.
  * @return {!proto.dropz.GetDiscoveredCamerasResponse}
  */
 proto.dropz.GetDiscoveredCamerasResponse.deserializeBinary = function(bytes) {
@@ -6831,7 +6825,7 @@ proto.dropz.GetDiscoveredCamerasResponse.deserializeBinaryFromReader = function(
       msg.setHeartbeat(value);
       break;
     case 5:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.setBluetoothProblem(value);
       break;
     default:
@@ -7044,7 +7038,7 @@ proto.dropz.GetManagedCamerasRequest.prototype.toObject = function(opt_includeIn
  */
 proto.dropz.GetManagedCamerasRequest.toObject = function(includeInstance, msg) {
   var f, obj = {
-    changeCounter: jspb.Message.getFieldWithDefault(msg, 1, 0)
+changeCounter: jspb.Message.getFieldWithDefault(msg, 1, 0)
   };
 
   if (includeInstance) {
@@ -7057,7 +7051,7 @@ proto.dropz.GetManagedCamerasRequest.toObject = function(includeInstance, msg) {
 
 /**
  * Deserializes binary data (in protobuf wire format).
- * @param {jspb.ByteSource} bytes The bytes to deserialize.
+ * @param {jspb.binary.bytesource.ByteSource} bytes The bytes to deserialize.
  * @return {!proto.dropz.GetManagedCamerasRequest}
  */
 proto.dropz.GetManagedCamerasRequest.deserializeBinary = function(bytes) {
@@ -7181,11 +7175,11 @@ proto.dropz.GetManagedCamerasResponse.prototype.toObject = function(opt_includeI
  */
 proto.dropz.GetManagedCamerasResponse.toObject = function(includeInstance, msg) {
   var f, obj = {
-    camerasList: jspb.Message.toObjectList(msg.getCamerasList(),
+camerasList: jspb.Message.toObjectList(msg.getCamerasList(),
     proto.dropz.ManagedCamera.toObject, includeInstance),
-    changeCounter: jspb.Message.getFieldWithDefault(msg, 2, 0),
-    noChanges: jspb.Message.getBooleanFieldWithDefault(msg, 3, false),
-    heartbeat: jspb.Message.getBooleanFieldWithDefault(msg, 4, false)
+changeCounter: jspb.Message.getFieldWithDefault(msg, 2, 0),
+noChanges: jspb.Message.getBooleanFieldWithDefault(msg, 3, false),
+heartbeat: jspb.Message.getBooleanFieldWithDefault(msg, 4, false)
   };
 
   if (includeInstance) {
@@ -7198,7 +7192,7 @@ proto.dropz.GetManagedCamerasResponse.toObject = function(includeInstance, msg) 
 
 /**
  * Deserializes binary data (in protobuf wire format).
- * @param {jspb.ByteSource} bytes The bytes to deserialize.
+ * @param {jspb.binary.bytesource.ByteSource} bytes The bytes to deserialize.
  * @return {!proto.dropz.GetManagedCamerasResponse}
  */
 proto.dropz.GetManagedCamerasResponse.deserializeBinary = function(bytes) {
@@ -7424,7 +7418,7 @@ proto.dropz.GetSyncQueueRequest.prototype.toObject = function(opt_includeInstanc
  */
 proto.dropz.GetSyncQueueRequest.toObject = function(includeInstance, msg) {
   var f, obj = {
-    changeCounter: jspb.Message.getFieldWithDefault(msg, 1, 0)
+changeCounter: jspb.Message.getFieldWithDefault(msg, 1, 0)
   };
 
   if (includeInstance) {
@@ -7437,7 +7431,7 @@ proto.dropz.GetSyncQueueRequest.toObject = function(includeInstance, msg) {
 
 /**
  * Deserializes binary data (in protobuf wire format).
- * @param {jspb.ByteSource} bytes The bytes to deserialize.
+ * @param {jspb.binary.bytesource.ByteSource} bytes The bytes to deserialize.
  * @return {!proto.dropz.GetSyncQueueRequest}
  */
 proto.dropz.GetSyncQueueRequest.deserializeBinary = function(bytes) {
@@ -7561,11 +7555,11 @@ proto.dropz.GetSyncQueueResponse.prototype.toObject = function(opt_includeInstan
  */
 proto.dropz.GetSyncQueueResponse.toObject = function(includeInstance, msg) {
   var f, obj = {
-    queueList: jspb.Message.toObjectList(msg.getQueueList(),
+queueList: jspb.Message.toObjectList(msg.getQueueList(),
     proto.dropz.SyncQueueEntry.toObject, includeInstance),
-    changeCounter: jspb.Message.getFieldWithDefault(msg, 2, 0),
-    noChanges: jspb.Message.getBooleanFieldWithDefault(msg, 3, false),
-    heartbeat: jspb.Message.getBooleanFieldWithDefault(msg, 4, false)
+changeCounter: jspb.Message.getFieldWithDefault(msg, 2, 0),
+noChanges: jspb.Message.getBooleanFieldWithDefault(msg, 3, false),
+heartbeat: jspb.Message.getBooleanFieldWithDefault(msg, 4, false)
   };
 
   if (includeInstance) {
@@ -7578,7 +7572,7 @@ proto.dropz.GetSyncQueueResponse.toObject = function(includeInstance, msg) {
 
 /**
  * Deserializes binary data (in protobuf wire format).
- * @param {jspb.ByteSource} bytes The bytes to deserialize.
+ * @param {jspb.binary.bytesource.ByteSource} bytes The bytes to deserialize.
  * @return {!proto.dropz.GetSyncQueueResponse}
  */
 proto.dropz.GetSyncQueueResponse.deserializeBinary = function(bytes) {
@@ -7804,7 +7798,7 @@ proto.dropz.ManageCameraRequest.prototype.toObject = function(opt_includeInstanc
  */
 proto.dropz.ManageCameraRequest.toObject = function(includeInstance, msg) {
   var f, obj = {
-    cameraId: jspb.Message.getFieldWithDefault(msg, 1, "")
+cameraId: jspb.Message.getFieldWithDefault(msg, 1, "")
   };
 
   if (includeInstance) {
@@ -7817,7 +7811,7 @@ proto.dropz.ManageCameraRequest.toObject = function(includeInstance, msg) {
 
 /**
  * Deserializes binary data (in protobuf wire format).
- * @param {jspb.ByteSource} bytes The bytes to deserialize.
+ * @param {jspb.binary.bytesource.ByteSource} bytes The bytes to deserialize.
  * @return {!proto.dropz.ManageCameraRequest}
  */
 proto.dropz.ManageCameraRequest.deserializeBinary = function(bytes) {
@@ -7842,7 +7836,7 @@ proto.dropz.ManageCameraRequest.deserializeBinaryFromReader = function(msg, read
     var field = reader.getFieldNumber();
     switch (field) {
     case 1:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.setCameraId(value);
       break;
     default:
@@ -7934,9 +7928,9 @@ proto.dropz.ManageCameraResponse.prototype.toObject = function(opt_includeInstan
  */
 proto.dropz.ManageCameraResponse.toObject = function(includeInstance, msg) {
   var f, obj = {
-    success: jspb.Message.getBooleanFieldWithDefault(msg, 1, false),
-    message: jspb.Message.getFieldWithDefault(msg, 2, ""),
-    camera: (f = msg.getCamera()) && proto.dropz.ManagedCamera.toObject(includeInstance, f)
+success: jspb.Message.getBooleanFieldWithDefault(msg, 1, false),
+message: jspb.Message.getFieldWithDefault(msg, 2, ""),
+camera: (f = msg.getCamera()) && proto.dropz.ManagedCamera.toObject(includeInstance, f)
   };
 
   if (includeInstance) {
@@ -7949,7 +7943,7 @@ proto.dropz.ManageCameraResponse.toObject = function(includeInstance, msg) {
 
 /**
  * Deserializes binary data (in protobuf wire format).
- * @param {jspb.ByteSource} bytes The bytes to deserialize.
+ * @param {jspb.binary.bytesource.ByteSource} bytes The bytes to deserialize.
  * @return {!proto.dropz.ManageCameraResponse}
  */
 proto.dropz.ManageCameraResponse.deserializeBinary = function(bytes) {
@@ -7978,7 +7972,7 @@ proto.dropz.ManageCameraResponse.deserializeBinaryFromReader = function(msg, rea
       msg.setSuccess(value);
       break;
     case 2:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.setMessage(value);
       break;
     case 3:
@@ -8145,7 +8139,7 @@ proto.dropz.UnmanageCameraRequest.prototype.toObject = function(opt_includeInsta
  */
 proto.dropz.UnmanageCameraRequest.toObject = function(includeInstance, msg) {
   var f, obj = {
-    cameraId: jspb.Message.getFieldWithDefault(msg, 1, "")
+cameraId: jspb.Message.getFieldWithDefault(msg, 1, "")
   };
 
   if (includeInstance) {
@@ -8158,7 +8152,7 @@ proto.dropz.UnmanageCameraRequest.toObject = function(includeInstance, msg) {
 
 /**
  * Deserializes binary data (in protobuf wire format).
- * @param {jspb.ByteSource} bytes The bytes to deserialize.
+ * @param {jspb.binary.bytesource.ByteSource} bytes The bytes to deserialize.
  * @return {!proto.dropz.UnmanageCameraRequest}
  */
 proto.dropz.UnmanageCameraRequest.deserializeBinary = function(bytes) {
@@ -8183,7 +8177,7 @@ proto.dropz.UnmanageCameraRequest.deserializeBinaryFromReader = function(msg, re
     var field = reader.getFieldNumber();
     switch (field) {
     case 1:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.setCameraId(value);
       break;
     default:
@@ -8275,8 +8269,8 @@ proto.dropz.UnmanageCameraResponse.prototype.toObject = function(opt_includeInst
  */
 proto.dropz.UnmanageCameraResponse.toObject = function(includeInstance, msg) {
   var f, obj = {
-    success: jspb.Message.getBooleanFieldWithDefault(msg, 1, false),
-    message: jspb.Message.getFieldWithDefault(msg, 2, "")
+success: jspb.Message.getBooleanFieldWithDefault(msg, 1, false),
+message: jspb.Message.getFieldWithDefault(msg, 2, "")
   };
 
   if (includeInstance) {
@@ -8289,7 +8283,7 @@ proto.dropz.UnmanageCameraResponse.toObject = function(includeInstance, msg) {
 
 /**
  * Deserializes binary data (in protobuf wire format).
- * @param {jspb.ByteSource} bytes The bytes to deserialize.
+ * @param {jspb.binary.bytesource.ByteSource} bytes The bytes to deserialize.
  * @return {!proto.dropz.UnmanageCameraResponse}
  */
 proto.dropz.UnmanageCameraResponse.deserializeBinary = function(bytes) {
@@ -8318,7 +8312,7 @@ proto.dropz.UnmanageCameraResponse.deserializeBinaryFromReader = function(msg, r
       msg.setSuccess(value);
       break;
     case 2:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.setMessage(value);
       break;
     default:
@@ -8435,7 +8429,7 @@ proto.dropz.PairCameraRequest.prototype.toObject = function(opt_includeInstance)
  */
 proto.dropz.PairCameraRequest.toObject = function(includeInstance, msg) {
   var f, obj = {
-    cameraId: jspb.Message.getFieldWithDefault(msg, 1, "")
+cameraId: jspb.Message.getFieldWithDefault(msg, 1, "")
   };
 
   if (includeInstance) {
@@ -8448,7 +8442,7 @@ proto.dropz.PairCameraRequest.toObject = function(includeInstance, msg) {
 
 /**
  * Deserializes binary data (in protobuf wire format).
- * @param {jspb.ByteSource} bytes The bytes to deserialize.
+ * @param {jspb.binary.bytesource.ByteSource} bytes The bytes to deserialize.
  * @return {!proto.dropz.PairCameraRequest}
  */
 proto.dropz.PairCameraRequest.deserializeBinary = function(bytes) {
@@ -8473,7 +8467,7 @@ proto.dropz.PairCameraRequest.deserializeBinaryFromReader = function(msg, reader
     var field = reader.getFieldNumber();
     switch (field) {
     case 1:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.setCameraId(value);
       break;
     default:
@@ -8565,9 +8559,9 @@ proto.dropz.PairCameraResponse.prototype.toObject = function(opt_includeInstance
  */
 proto.dropz.PairCameraResponse.toObject = function(includeInstance, msg) {
   var f, obj = {
-    success: jspb.Message.getBooleanFieldWithDefault(msg, 1, false),
-    message: jspb.Message.getFieldWithDefault(msg, 2, ""),
-    camera: (f = msg.getCamera()) && proto.dropz.ManagedCamera.toObject(includeInstance, f)
+success: jspb.Message.getBooleanFieldWithDefault(msg, 1, false),
+message: jspb.Message.getFieldWithDefault(msg, 2, ""),
+camera: (f = msg.getCamera()) && proto.dropz.ManagedCamera.toObject(includeInstance, f)
   };
 
   if (includeInstance) {
@@ -8580,7 +8574,7 @@ proto.dropz.PairCameraResponse.toObject = function(includeInstance, msg) {
 
 /**
  * Deserializes binary data (in protobuf wire format).
- * @param {jspb.ByteSource} bytes The bytes to deserialize.
+ * @param {jspb.binary.bytesource.ByteSource} bytes The bytes to deserialize.
  * @return {!proto.dropz.PairCameraResponse}
  */
 proto.dropz.PairCameraResponse.deserializeBinary = function(bytes) {
@@ -8609,7 +8603,7 @@ proto.dropz.PairCameraResponse.deserializeBinaryFromReader = function(msg, reade
       msg.setSuccess(value);
       break;
     case 2:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.setMessage(value);
       break;
     case 3:
@@ -8776,7 +8770,7 @@ proto.dropz.ForgetCameraRequest.prototype.toObject = function(opt_includeInstanc
  */
 proto.dropz.ForgetCameraRequest.toObject = function(includeInstance, msg) {
   var f, obj = {
-    cameraId: jspb.Message.getFieldWithDefault(msg, 1, "")
+cameraId: jspb.Message.getFieldWithDefault(msg, 1, "")
   };
 
   if (includeInstance) {
@@ -8789,7 +8783,7 @@ proto.dropz.ForgetCameraRequest.toObject = function(includeInstance, msg) {
 
 /**
  * Deserializes binary data (in protobuf wire format).
- * @param {jspb.ByteSource} bytes The bytes to deserialize.
+ * @param {jspb.binary.bytesource.ByteSource} bytes The bytes to deserialize.
  * @return {!proto.dropz.ForgetCameraRequest}
  */
 proto.dropz.ForgetCameraRequest.deserializeBinary = function(bytes) {
@@ -8814,7 +8808,7 @@ proto.dropz.ForgetCameraRequest.deserializeBinaryFromReader = function(msg, read
     var field = reader.getFieldNumber();
     switch (field) {
     case 1:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.setCameraId(value);
       break;
     default:
@@ -8906,8 +8900,8 @@ proto.dropz.ForgetCameraResponse.prototype.toObject = function(opt_includeInstan
  */
 proto.dropz.ForgetCameraResponse.toObject = function(includeInstance, msg) {
   var f, obj = {
-    success: jspb.Message.getBooleanFieldWithDefault(msg, 1, false),
-    message: jspb.Message.getFieldWithDefault(msg, 2, "")
+success: jspb.Message.getBooleanFieldWithDefault(msg, 1, false),
+message: jspb.Message.getFieldWithDefault(msg, 2, "")
   };
 
   if (includeInstance) {
@@ -8920,7 +8914,7 @@ proto.dropz.ForgetCameraResponse.toObject = function(includeInstance, msg) {
 
 /**
  * Deserializes binary data (in protobuf wire format).
- * @param {jspb.ByteSource} bytes The bytes to deserialize.
+ * @param {jspb.binary.bytesource.ByteSource} bytes The bytes to deserialize.
  * @return {!proto.dropz.ForgetCameraResponse}
  */
 proto.dropz.ForgetCameraResponse.deserializeBinary = function(bytes) {
@@ -8949,7 +8943,7 @@ proto.dropz.ForgetCameraResponse.deserializeBinaryFromReader = function(msg, rea
       msg.setSuccess(value);
       break;
     case 2:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.setMessage(value);
       break;
     default:
@@ -9066,7 +9060,7 @@ proto.dropz.ForceSyncRequest.prototype.toObject = function(opt_includeInstance) 
  */
 proto.dropz.ForceSyncRequest.toObject = function(includeInstance, msg) {
   var f, obj = {
-    cameraId: jspb.Message.getFieldWithDefault(msg, 1, "")
+cameraId: jspb.Message.getFieldWithDefault(msg, 1, "")
   };
 
   if (includeInstance) {
@@ -9079,7 +9073,7 @@ proto.dropz.ForceSyncRequest.toObject = function(includeInstance, msg) {
 
 /**
  * Deserializes binary data (in protobuf wire format).
- * @param {jspb.ByteSource} bytes The bytes to deserialize.
+ * @param {jspb.binary.bytesource.ByteSource} bytes The bytes to deserialize.
  * @return {!proto.dropz.ForceSyncRequest}
  */
 proto.dropz.ForceSyncRequest.deserializeBinary = function(bytes) {
@@ -9104,7 +9098,7 @@ proto.dropz.ForceSyncRequest.deserializeBinaryFromReader = function(msg, reader)
     var field = reader.getFieldNumber();
     switch (field) {
     case 1:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.setCameraId(value);
       break;
     default:
@@ -9196,9 +9190,9 @@ proto.dropz.ForceSyncResponse.prototype.toObject = function(opt_includeInstance)
  */
 proto.dropz.ForceSyncResponse.toObject = function(includeInstance, msg) {
   var f, obj = {
-    success: jspb.Message.getBooleanFieldWithDefault(msg, 1, false),
-    message: jspb.Message.getFieldWithDefault(msg, 2, ""),
-    queueEntry: (f = msg.getQueueEntry()) && proto.dropz.SyncQueueEntry.toObject(includeInstance, f)
+success: jspb.Message.getBooleanFieldWithDefault(msg, 1, false),
+message: jspb.Message.getFieldWithDefault(msg, 2, ""),
+queueEntry: (f = msg.getQueueEntry()) && proto.dropz.SyncQueueEntry.toObject(includeInstance, f)
   };
 
   if (includeInstance) {
@@ -9211,7 +9205,7 @@ proto.dropz.ForceSyncResponse.toObject = function(includeInstance, msg) {
 
 /**
  * Deserializes binary data (in protobuf wire format).
- * @param {jspb.ByteSource} bytes The bytes to deserialize.
+ * @param {jspb.binary.bytesource.ByteSource} bytes The bytes to deserialize.
  * @return {!proto.dropz.ForceSyncResponse}
  */
 proto.dropz.ForceSyncResponse.deserializeBinary = function(bytes) {
@@ -9240,7 +9234,7 @@ proto.dropz.ForceSyncResponse.deserializeBinaryFromReader = function(msg, reader
       msg.setSuccess(value);
       break;
     case 2:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.setMessage(value);
       break;
     case 3:
@@ -9407,7 +9401,7 @@ proto.dropz.CancelSyncRequest.prototype.toObject = function(opt_includeInstance)
  */
 proto.dropz.CancelSyncRequest.toObject = function(includeInstance, msg) {
   var f, obj = {
-    cameraId: jspb.Message.getFieldWithDefault(msg, 1, "")
+cameraId: jspb.Message.getFieldWithDefault(msg, 1, "")
   };
 
   if (includeInstance) {
@@ -9420,7 +9414,7 @@ proto.dropz.CancelSyncRequest.toObject = function(includeInstance, msg) {
 
 /**
  * Deserializes binary data (in protobuf wire format).
- * @param {jspb.ByteSource} bytes The bytes to deserialize.
+ * @param {jspb.binary.bytesource.ByteSource} bytes The bytes to deserialize.
  * @return {!proto.dropz.CancelSyncRequest}
  */
 proto.dropz.CancelSyncRequest.deserializeBinary = function(bytes) {
@@ -9445,7 +9439,7 @@ proto.dropz.CancelSyncRequest.deserializeBinaryFromReader = function(msg, reader
     var field = reader.getFieldNumber();
     switch (field) {
     case 1:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.setCameraId(value);
       break;
     default:
@@ -9537,8 +9531,8 @@ proto.dropz.CancelSyncResponse.prototype.toObject = function(opt_includeInstance
  */
 proto.dropz.CancelSyncResponse.toObject = function(includeInstance, msg) {
   var f, obj = {
-    success: jspb.Message.getBooleanFieldWithDefault(msg, 1, false),
-    message: jspb.Message.getFieldWithDefault(msg, 2, "")
+success: jspb.Message.getBooleanFieldWithDefault(msg, 1, false),
+message: jspb.Message.getFieldWithDefault(msg, 2, "")
   };
 
   if (includeInstance) {
@@ -9551,7 +9545,7 @@ proto.dropz.CancelSyncResponse.toObject = function(includeInstance, msg) {
 
 /**
  * Deserializes binary data (in protobuf wire format).
- * @param {jspb.ByteSource} bytes The bytes to deserialize.
+ * @param {jspb.binary.bytesource.ByteSource} bytes The bytes to deserialize.
  * @return {!proto.dropz.CancelSyncResponse}
  */
 proto.dropz.CancelSyncResponse.deserializeBinary = function(bytes) {
@@ -9580,7 +9574,7 @@ proto.dropz.CancelSyncResponse.deserializeBinaryFromReader = function(msg, reade
       msg.setSuccess(value);
       break;
     case 2:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.setMessage(value);
       break;
     default:
@@ -9710,7 +9704,7 @@ proto.dropz.GetGroupsRequest.toObject = function(includeInstance, msg) {
 
 /**
  * Deserializes binary data (in protobuf wire format).
- * @param {jspb.ByteSource} bytes The bytes to deserialize.
+ * @param {jspb.binary.bytesource.ByteSource} bytes The bytes to deserialize.
  * @return {!proto.dropz.GetGroupsRequest}
  */
 proto.dropz.GetGroupsRequest.deserializeBinary = function(bytes) {
@@ -9805,7 +9799,7 @@ proto.dropz.GetGroupsResponse.prototype.toObject = function(opt_includeInstance)
  */
 proto.dropz.GetGroupsResponse.toObject = function(includeInstance, msg) {
   var f, obj = {
-    groupsList: jspb.Message.toObjectList(msg.getGroupsList(),
+groupsList: jspb.Message.toObjectList(msg.getGroupsList(),
     proto.dropz.Group.toObject, includeInstance)
   };
 
@@ -9819,7 +9813,7 @@ proto.dropz.GetGroupsResponse.toObject = function(includeInstance, msg) {
 
 /**
  * Deserializes binary data (in protobuf wire format).
- * @param {jspb.ByteSource} bytes The bytes to deserialize.
+ * @param {jspb.binary.bytesource.ByteSource} bytes The bytes to deserialize.
  * @return {!proto.dropz.GetGroupsResponse}
  */
 proto.dropz.GetGroupsResponse.deserializeBinary = function(bytes) {
@@ -9965,8 +9959,8 @@ proto.dropz.CreateGroupRequest.prototype.toObject = function(opt_includeInstance
  */
 proto.dropz.CreateGroupRequest.toObject = function(includeInstance, msg) {
   var f, obj = {
-    name: jspb.Message.getFieldWithDefault(msg, 1, ""),
-    cameraIdsList: (f = jspb.Message.getRepeatedField(msg, 2)) == null ? undefined : f
+name: jspb.Message.getFieldWithDefault(msg, 1, ""),
+cameraIdsList: (f = jspb.Message.getRepeatedField(msg, 2)) == null ? undefined : f
   };
 
   if (includeInstance) {
@@ -9979,7 +9973,7 @@ proto.dropz.CreateGroupRequest.toObject = function(includeInstance, msg) {
 
 /**
  * Deserializes binary data (in protobuf wire format).
- * @param {jspb.ByteSource} bytes The bytes to deserialize.
+ * @param {jspb.binary.bytesource.ByteSource} bytes The bytes to deserialize.
  * @return {!proto.dropz.CreateGroupRequest}
  */
 proto.dropz.CreateGroupRequest.deserializeBinary = function(bytes) {
@@ -10004,11 +9998,11 @@ proto.dropz.CreateGroupRequest.deserializeBinaryFromReader = function(msg, reade
     var field = reader.getFieldNumber();
     switch (field) {
     case 1:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.setName(value);
       break;
     case 2:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.addCameraIds(value);
       break;
     default:
@@ -10151,9 +10145,9 @@ proto.dropz.UpdateGroupRequest.prototype.toObject = function(opt_includeInstance
  */
 proto.dropz.UpdateGroupRequest.toObject = function(includeInstance, msg) {
   var f, obj = {
-    groupId: jspb.Message.getFieldWithDefault(msg, 1, ""),
-    name: jspb.Message.getFieldWithDefault(msg, 2, ""),
-    cameraIdsList: (f = jspb.Message.getRepeatedField(msg, 3)) == null ? undefined : f
+groupId: jspb.Message.getFieldWithDefault(msg, 1, ""),
+name: jspb.Message.getFieldWithDefault(msg, 2, ""),
+cameraIdsList: (f = jspb.Message.getRepeatedField(msg, 3)) == null ? undefined : f
   };
 
   if (includeInstance) {
@@ -10166,7 +10160,7 @@ proto.dropz.UpdateGroupRequest.toObject = function(includeInstance, msg) {
 
 /**
  * Deserializes binary data (in protobuf wire format).
- * @param {jspb.ByteSource} bytes The bytes to deserialize.
+ * @param {jspb.binary.bytesource.ByteSource} bytes The bytes to deserialize.
  * @return {!proto.dropz.UpdateGroupRequest}
  */
 proto.dropz.UpdateGroupRequest.deserializeBinary = function(bytes) {
@@ -10191,15 +10185,15 @@ proto.dropz.UpdateGroupRequest.deserializeBinaryFromReader = function(msg, reade
     var field = reader.getFieldNumber();
     switch (field) {
     case 1:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.setGroupId(value);
       break;
     case 2:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.setName(value);
       break;
     case 3:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.addCameraIds(value);
       break;
     default:
@@ -10360,7 +10354,7 @@ proto.dropz.DeleteGroupRequest.prototype.toObject = function(opt_includeInstance
  */
 proto.dropz.DeleteGroupRequest.toObject = function(includeInstance, msg) {
   var f, obj = {
-    groupId: jspb.Message.getFieldWithDefault(msg, 1, "")
+groupId: jspb.Message.getFieldWithDefault(msg, 1, "")
   };
 
   if (includeInstance) {
@@ -10373,7 +10367,7 @@ proto.dropz.DeleteGroupRequest.toObject = function(includeInstance, msg) {
 
 /**
  * Deserializes binary data (in protobuf wire format).
- * @param {jspb.ByteSource} bytes The bytes to deserialize.
+ * @param {jspb.binary.bytesource.ByteSource} bytes The bytes to deserialize.
  * @return {!proto.dropz.DeleteGroupRequest}
  */
 proto.dropz.DeleteGroupRequest.deserializeBinary = function(bytes) {
@@ -10398,7 +10392,7 @@ proto.dropz.DeleteGroupRequest.deserializeBinaryFromReader = function(msg, reade
     var field = reader.getFieldNumber();
     switch (field) {
     case 1:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.setGroupId(value);
       break;
     default:
@@ -10490,8 +10484,8 @@ proto.dropz.SettingOption.prototype.toObject = function(opt_includeInstance) {
  */
 proto.dropz.SettingOption.toObject = function(includeInstance, msg) {
   var f, obj = {
-    value: jspb.Message.getFieldWithDefault(msg, 1, 0),
-    name: jspb.Message.getFieldWithDefault(msg, 2, "")
+value: jspb.Message.getFieldWithDefault(msg, 1, 0),
+name: jspb.Message.getFieldWithDefault(msg, 2, "")
   };
 
   if (includeInstance) {
@@ -10504,7 +10498,7 @@ proto.dropz.SettingOption.toObject = function(includeInstance, msg) {
 
 /**
  * Deserializes binary data (in protobuf wire format).
- * @param {jspb.ByteSource} bytes The bytes to deserialize.
+ * @param {jspb.binary.bytesource.ByteSource} bytes The bytes to deserialize.
  * @return {!proto.dropz.SettingOption}
  */
 proto.dropz.SettingOption.deserializeBinary = function(bytes) {
@@ -10533,7 +10527,7 @@ proto.dropz.SettingOption.deserializeBinaryFromReader = function(msg, reader) {
       msg.setValue(value);
       break;
     case 2:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.setName(value);
       break;
     default:
@@ -10657,11 +10651,11 @@ proto.dropz.CameraSetting.prototype.toObject = function(opt_includeInstance) {
  */
 proto.dropz.CameraSetting.toObject = function(includeInstance, msg) {
   var f, obj = {
-    id: jspb.Message.getFieldWithDefault(msg, 1, 0),
-    name: jspb.Message.getFieldWithDefault(msg, 2, ""),
-    value: jspb.Message.getFieldWithDefault(msg, 3, 0),
-    valueName: jspb.Message.getFieldWithDefault(msg, 4, ""),
-    optionsList: jspb.Message.toObjectList(msg.getOptionsList(),
+id: jspb.Message.getFieldWithDefault(msg, 1, 0),
+name: jspb.Message.getFieldWithDefault(msg, 2, ""),
+value: jspb.Message.getFieldWithDefault(msg, 3, 0),
+valueName: jspb.Message.getFieldWithDefault(msg, 4, ""),
+optionsList: jspb.Message.toObjectList(msg.getOptionsList(),
     proto.dropz.SettingOption.toObject, includeInstance)
   };
 
@@ -10675,7 +10669,7 @@ proto.dropz.CameraSetting.toObject = function(includeInstance, msg) {
 
 /**
  * Deserializes binary data (in protobuf wire format).
- * @param {jspb.ByteSource} bytes The bytes to deserialize.
+ * @param {jspb.binary.bytesource.ByteSource} bytes The bytes to deserialize.
  * @return {!proto.dropz.CameraSetting}
  */
 proto.dropz.CameraSetting.deserializeBinary = function(bytes) {
@@ -10704,7 +10698,7 @@ proto.dropz.CameraSetting.deserializeBinaryFromReader = function(msg, reader) {
       msg.setId(value);
       break;
     case 2:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.setName(value);
       break;
     case 3:
@@ -10712,7 +10706,7 @@ proto.dropz.CameraSetting.deserializeBinaryFromReader = function(msg, reader) {
       msg.setValue(value);
       break;
     case 4:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.setValueName(value);
       break;
     case 5:
@@ -10930,8 +10924,8 @@ proto.dropz.SettingChange.prototype.toObject = function(opt_includeInstance) {
  */
 proto.dropz.SettingChange.toObject = function(includeInstance, msg) {
   var f, obj = {
-    id: jspb.Message.getFieldWithDefault(msg, 1, 0),
-    value: jspb.Message.getFieldWithDefault(msg, 2, 0)
+id: jspb.Message.getFieldWithDefault(msg, 1, 0),
+value: jspb.Message.getFieldWithDefault(msg, 2, 0)
   };
 
   if (includeInstance) {
@@ -10944,7 +10938,7 @@ proto.dropz.SettingChange.toObject = function(includeInstance, msg) {
 
 /**
  * Deserializes binary data (in protobuf wire format).
- * @param {jspb.ByteSource} bytes The bytes to deserialize.
+ * @param {jspb.binary.bytesource.ByteSource} bytes The bytes to deserialize.
  * @return {!proto.dropz.SettingChange}
  */
 proto.dropz.SettingChange.deserializeBinary = function(bytes) {
@@ -11090,8 +11084,8 @@ proto.dropz.SettingApplyResult.prototype.toObject = function(opt_includeInstance
  */
 proto.dropz.SettingApplyResult.toObject = function(includeInstance, msg) {
   var f, obj = {
-    id: jspb.Message.getFieldWithDefault(msg, 1, 0),
-    error: jspb.Message.getFieldWithDefault(msg, 2, "")
+id: jspb.Message.getFieldWithDefault(msg, 1, 0),
+error: jspb.Message.getFieldWithDefault(msg, 2, "")
   };
 
   if (includeInstance) {
@@ -11104,7 +11098,7 @@ proto.dropz.SettingApplyResult.toObject = function(includeInstance, msg) {
 
 /**
  * Deserializes binary data (in protobuf wire format).
- * @param {jspb.ByteSource} bytes The bytes to deserialize.
+ * @param {jspb.binary.bytesource.ByteSource} bytes The bytes to deserialize.
  * @return {!proto.dropz.SettingApplyResult}
  */
 proto.dropz.SettingApplyResult.deserializeBinary = function(bytes) {
@@ -11133,7 +11127,7 @@ proto.dropz.SettingApplyResult.deserializeBinaryFromReader = function(msg, reade
       msg.setId(value);
       break;
     case 2:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.setError(value);
       break;
     default:
@@ -11257,9 +11251,9 @@ proto.dropz.CameraSettingsResult.prototype.toObject = function(opt_includeInstan
  */
 proto.dropz.CameraSettingsResult.toObject = function(includeInstance, msg) {
   var f, obj = {
-    cameraId: jspb.Message.getFieldWithDefault(msg, 1, ""),
-    error: jspb.Message.getFieldWithDefault(msg, 2, ""),
-    resultsList: jspb.Message.toObjectList(msg.getResultsList(),
+cameraId: jspb.Message.getFieldWithDefault(msg, 1, ""),
+error: jspb.Message.getFieldWithDefault(msg, 2, ""),
+resultsList: jspb.Message.toObjectList(msg.getResultsList(),
     proto.dropz.SettingApplyResult.toObject, includeInstance)
   };
 
@@ -11273,7 +11267,7 @@ proto.dropz.CameraSettingsResult.toObject = function(includeInstance, msg) {
 
 /**
  * Deserializes binary data (in protobuf wire format).
- * @param {jspb.ByteSource} bytes The bytes to deserialize.
+ * @param {jspb.binary.bytesource.ByteSource} bytes The bytes to deserialize.
  * @return {!proto.dropz.CameraSettingsResult}
  */
 proto.dropz.CameraSettingsResult.deserializeBinary = function(bytes) {
@@ -11298,11 +11292,11 @@ proto.dropz.CameraSettingsResult.deserializeBinaryFromReader = function(msg, rea
     var field = reader.getFieldNumber();
     switch (field) {
     case 1:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.setCameraId(value);
       break;
     case 2:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.setError(value);
       break;
     case 3:
@@ -11470,8 +11464,8 @@ proto.dropz.GetCameraSettingsRequest.prototype.toObject = function(opt_includeIn
  */
 proto.dropz.GetCameraSettingsRequest.toObject = function(includeInstance, msg) {
   var f, obj = {
-    cameraId: jspb.Message.getFieldWithDefault(msg, 1, ""),
-    refresh: jspb.Message.getBooleanFieldWithDefault(msg, 2, false)
+cameraId: jspb.Message.getFieldWithDefault(msg, 1, ""),
+refresh: jspb.Message.getBooleanFieldWithDefault(msg, 2, false)
   };
 
   if (includeInstance) {
@@ -11484,7 +11478,7 @@ proto.dropz.GetCameraSettingsRequest.toObject = function(includeInstance, msg) {
 
 /**
  * Deserializes binary data (in protobuf wire format).
- * @param {jspb.ByteSource} bytes The bytes to deserialize.
+ * @param {jspb.binary.bytesource.ByteSource} bytes The bytes to deserialize.
  * @return {!proto.dropz.GetCameraSettingsRequest}
  */
 proto.dropz.GetCameraSettingsRequest.deserializeBinary = function(bytes) {
@@ -11509,7 +11503,7 @@ proto.dropz.GetCameraSettingsRequest.deserializeBinaryFromReader = function(msg,
     var field = reader.getFieldNumber();
     switch (field) {
     case 1:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.setCameraId(value);
       break;
     case 2:
@@ -11637,9 +11631,9 @@ proto.dropz.GetCameraSettingsResponse.prototype.toObject = function(opt_includeI
  */
 proto.dropz.GetCameraSettingsResponse.toObject = function(includeInstance, msg) {
   var f, obj = {
-    settingsList: jspb.Message.toObjectList(msg.getSettingsList(),
+settingsList: jspb.Message.toObjectList(msg.getSettingsList(),
     proto.dropz.CameraSetting.toObject, includeInstance),
-    updatedAt: (f = msg.getUpdatedAt()) && google_protobuf_timestamp_pb.Timestamp.toObject(includeInstance, f)
+updatedAt: (f = msg.getUpdatedAt()) && google_protobuf_timestamp_pb.Timestamp.toObject(includeInstance, f)
   };
 
   if (includeInstance) {
@@ -11652,7 +11646,7 @@ proto.dropz.GetCameraSettingsResponse.toObject = function(includeInstance, msg) 
 
 /**
  * Deserializes binary data (in protobuf wire format).
- * @param {jspb.ByteSource} bytes The bytes to deserialize.
+ * @param {jspb.binary.bytesource.ByteSource} bytes The bytes to deserialize.
  * @return {!proto.dropz.GetCameraSettingsResponse}
  */
 proto.dropz.GetCameraSettingsResponse.deserializeBinary = function(bytes) {
@@ -11848,9 +11842,9 @@ proto.dropz.ApplyCameraSettingsRequest.prototype.toObject = function(opt_include
  */
 proto.dropz.ApplyCameraSettingsRequest.toObject = function(includeInstance, msg) {
   var f, obj = {
-    cameraId: jspb.Message.getFieldWithDefault(msg, 1, ""),
-    groupId: jspb.Message.getFieldWithDefault(msg, 2, ""),
-    changesList: jspb.Message.toObjectList(msg.getChangesList(),
+cameraId: jspb.Message.getFieldWithDefault(msg, 1, ""),
+groupId: jspb.Message.getFieldWithDefault(msg, 2, ""),
+changesList: jspb.Message.toObjectList(msg.getChangesList(),
     proto.dropz.SettingChange.toObject, includeInstance)
   };
 
@@ -11864,7 +11858,7 @@ proto.dropz.ApplyCameraSettingsRequest.toObject = function(includeInstance, msg)
 
 /**
  * Deserializes binary data (in protobuf wire format).
- * @param {jspb.ByteSource} bytes The bytes to deserialize.
+ * @param {jspb.binary.bytesource.ByteSource} bytes The bytes to deserialize.
  * @return {!proto.dropz.ApplyCameraSettingsRequest}
  */
 proto.dropz.ApplyCameraSettingsRequest.deserializeBinary = function(bytes) {
@@ -11889,11 +11883,11 @@ proto.dropz.ApplyCameraSettingsRequest.deserializeBinaryFromReader = function(ms
     var field = reader.getFieldNumber();
     switch (field) {
     case 1:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.setCameraId(value);
       break;
     case 2:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.setGroupId(value);
       break;
     case 3:
@@ -12068,7 +12062,7 @@ proto.dropz.ApplyCameraSettingsResponse.prototype.toObject = function(opt_includ
  */
 proto.dropz.ApplyCameraSettingsResponse.toObject = function(includeInstance, msg) {
   var f, obj = {
-    camerasList: jspb.Message.toObjectList(msg.getCamerasList(),
+camerasList: jspb.Message.toObjectList(msg.getCamerasList(),
     proto.dropz.CameraSettingsResult.toObject, includeInstance)
   };
 
@@ -12082,7 +12076,7 @@ proto.dropz.ApplyCameraSettingsResponse.toObject = function(includeInstance, msg
 
 /**
  * Deserializes binary data (in protobuf wire format).
- * @param {jspb.ByteSource} bytes The bytes to deserialize.
+ * @param {jspb.binary.bytesource.ByteSource} bytes The bytes to deserialize.
  * @return {!proto.dropz.ApplyCameraSettingsResponse}
  */
 proto.dropz.ApplyCameraSettingsResponse.deserializeBinary = function(bytes) {
@@ -12221,14 +12215,14 @@ proto.dropz.CameraMediaItem.prototype.toObject = function(opt_includeInstance) {
  */
 proto.dropz.CameraMediaItem.toObject = function(includeInstance, msg) {
   var f, obj = {
-    name: jspb.Message.getFieldWithDefault(msg, 1, ""),
-    cameraPath: jspb.Message.getFieldWithDefault(msg, 2, ""),
-    sizeBytes: jspb.Message.getFieldWithDefault(msg, 3, 0),
-    createdAt: (f = msg.getCreatedAt()) && google_protobuf_timestamp_pb.Timestamp.toObject(includeInstance, f),
-    thumbnailPath: jspb.Message.getFieldWithDefault(msg, 5, ""),
-    downloaded: jspb.Message.getBooleanFieldWithDefault(msg, 6, false),
-    localPath: jspb.Message.getFieldWithDefault(msg, 7, ""),
-    previewPath: jspb.Message.getFieldWithDefault(msg, 8, "")
+name: jspb.Message.getFieldWithDefault(msg, 1, ""),
+cameraPath: jspb.Message.getFieldWithDefault(msg, 2, ""),
+sizeBytes: jspb.Message.getFieldWithDefault(msg, 3, 0),
+createdAt: (f = msg.getCreatedAt()) && google_protobuf_timestamp_pb.Timestamp.toObject(includeInstance, f),
+thumbnailPath: jspb.Message.getFieldWithDefault(msg, 5, ""),
+downloaded: jspb.Message.getBooleanFieldWithDefault(msg, 6, false),
+localPath: jspb.Message.getFieldWithDefault(msg, 7, ""),
+previewPath: jspb.Message.getFieldWithDefault(msg, 8, "")
   };
 
   if (includeInstance) {
@@ -12241,7 +12235,7 @@ proto.dropz.CameraMediaItem.toObject = function(includeInstance, msg) {
 
 /**
  * Deserializes binary data (in protobuf wire format).
- * @param {jspb.ByteSource} bytes The bytes to deserialize.
+ * @param {jspb.binary.bytesource.ByteSource} bytes The bytes to deserialize.
  * @return {!proto.dropz.CameraMediaItem}
  */
 proto.dropz.CameraMediaItem.deserializeBinary = function(bytes) {
@@ -12266,11 +12260,11 @@ proto.dropz.CameraMediaItem.deserializeBinaryFromReader = function(msg, reader) 
     var field = reader.getFieldNumber();
     switch (field) {
     case 1:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.setName(value);
       break;
     case 2:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.setCameraPath(value);
       break;
     case 3:
@@ -12283,7 +12277,7 @@ proto.dropz.CameraMediaItem.deserializeBinaryFromReader = function(msg, reader) 
       msg.setCreatedAt(value);
       break;
     case 5:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.setThumbnailPath(value);
       break;
     case 6:
@@ -12291,11 +12285,11 @@ proto.dropz.CameraMediaItem.deserializeBinaryFromReader = function(msg, reader) 
       msg.setDownloaded(value);
       break;
     case 7:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.setLocalPath(value);
       break;
     case 8:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.setPreviewPath(value);
       break;
     default:
@@ -12582,7 +12576,7 @@ proto.dropz.GetCameraMediaRequest.prototype.toObject = function(opt_includeInsta
  */
 proto.dropz.GetCameraMediaRequest.toObject = function(includeInstance, msg) {
   var f, obj = {
-    cameraId: jspb.Message.getFieldWithDefault(msg, 1, "")
+cameraId: jspb.Message.getFieldWithDefault(msg, 1, "")
   };
 
   if (includeInstance) {
@@ -12595,7 +12589,7 @@ proto.dropz.GetCameraMediaRequest.toObject = function(includeInstance, msg) {
 
 /**
  * Deserializes binary data (in protobuf wire format).
- * @param {jspb.ByteSource} bytes The bytes to deserialize.
+ * @param {jspb.binary.bytesource.ByteSource} bytes The bytes to deserialize.
  * @return {!proto.dropz.GetCameraMediaRequest}
  */
 proto.dropz.GetCameraMediaRequest.deserializeBinary = function(bytes) {
@@ -12620,7 +12614,7 @@ proto.dropz.GetCameraMediaRequest.deserializeBinaryFromReader = function(msg, re
     var field = reader.getFieldNumber();
     switch (field) {
     case 1:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.setCameraId(value);
       break;
     default:
@@ -12719,9 +12713,9 @@ proto.dropz.GetCameraMediaResponse.prototype.toObject = function(opt_includeInst
  */
 proto.dropz.GetCameraMediaResponse.toObject = function(includeInstance, msg) {
   var f, obj = {
-    itemsList: jspb.Message.toObjectList(msg.getItemsList(),
+itemsList: jspb.Message.toObjectList(msg.getItemsList(),
     proto.dropz.CameraMediaItem.toObject, includeInstance),
-    updatedAt: (f = msg.getUpdatedAt()) && google_protobuf_timestamp_pb.Timestamp.toObject(includeInstance, f)
+updatedAt: (f = msg.getUpdatedAt()) && google_protobuf_timestamp_pb.Timestamp.toObject(includeInstance, f)
   };
 
   if (includeInstance) {
@@ -12734,7 +12728,7 @@ proto.dropz.GetCameraMediaResponse.toObject = function(includeInstance, msg) {
 
 /**
  * Deserializes binary data (in protobuf wire format).
- * @param {jspb.ByteSource} bytes The bytes to deserialize.
+ * @param {jspb.binary.bytesource.ByteSource} bytes The bytes to deserialize.
  * @return {!proto.dropz.GetCameraMediaResponse}
  */
 proto.dropz.GetCameraMediaResponse.deserializeBinary = function(bytes) {
@@ -12923,8 +12917,8 @@ proto.dropz.PreviewMediaRequest.prototype.toObject = function(opt_includeInstanc
  */
 proto.dropz.PreviewMediaRequest.toObject = function(includeInstance, msg) {
   var f, obj = {
-    cameraId: jspb.Message.getFieldWithDefault(msg, 1, ""),
-    cameraPath: jspb.Message.getFieldWithDefault(msg, 2, "")
+cameraId: jspb.Message.getFieldWithDefault(msg, 1, ""),
+cameraPath: jspb.Message.getFieldWithDefault(msg, 2, "")
   };
 
   if (includeInstance) {
@@ -12937,7 +12931,7 @@ proto.dropz.PreviewMediaRequest.toObject = function(includeInstance, msg) {
 
 /**
  * Deserializes binary data (in protobuf wire format).
- * @param {jspb.ByteSource} bytes The bytes to deserialize.
+ * @param {jspb.binary.bytesource.ByteSource} bytes The bytes to deserialize.
  * @return {!proto.dropz.PreviewMediaRequest}
  */
 proto.dropz.PreviewMediaRequest.deserializeBinary = function(bytes) {
@@ -12962,11 +12956,11 @@ proto.dropz.PreviewMediaRequest.deserializeBinaryFromReader = function(msg, read
     var field = reader.getFieldNumber();
     switch (field) {
     case 1:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.setCameraId(value);
       break;
     case 2:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.setCameraPath(value);
       break;
     default:
@@ -13096,7 +13090,7 @@ proto.dropz.PreviewMediaResponse.toObject = function(includeInstance, msg) {
 
 /**
  * Deserializes binary data (in protobuf wire format).
- * @param {jspb.ByteSource} bytes The bytes to deserialize.
+ * @param {jspb.binary.bytesource.ByteSource} bytes The bytes to deserialize.
  * @return {!proto.dropz.PreviewMediaResponse}
  */
 proto.dropz.PreviewMediaResponse.deserializeBinary = function(bytes) {
@@ -13184,8 +13178,8 @@ proto.dropz.SetPreviewSessionRequest.prototype.toObject = function(opt_includeIn
  */
 proto.dropz.SetPreviewSessionRequest.toObject = function(includeInstance, msg) {
   var f, obj = {
-    cameraId: jspb.Message.getFieldWithDefault(msg, 1, ""),
-    enabled: jspb.Message.getBooleanFieldWithDefault(msg, 2, false)
+cameraId: jspb.Message.getFieldWithDefault(msg, 1, ""),
+enabled: jspb.Message.getBooleanFieldWithDefault(msg, 2, false)
   };
 
   if (includeInstance) {
@@ -13198,7 +13192,7 @@ proto.dropz.SetPreviewSessionRequest.toObject = function(includeInstance, msg) {
 
 /**
  * Deserializes binary data (in protobuf wire format).
- * @param {jspb.ByteSource} bytes The bytes to deserialize.
+ * @param {jspb.binary.bytesource.ByteSource} bytes The bytes to deserialize.
  * @return {!proto.dropz.SetPreviewSessionRequest}
  */
 proto.dropz.SetPreviewSessionRequest.deserializeBinary = function(bytes) {
@@ -13223,7 +13217,7 @@ proto.dropz.SetPreviewSessionRequest.deserializeBinaryFromReader = function(msg,
     var field = reader.getFieldNumber();
     switch (field) {
     case 1:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.setCameraId(value);
       break;
     case 2:
@@ -13357,7 +13351,7 @@ proto.dropz.SetPreviewSessionResponse.toObject = function(includeInstance, msg) 
 
 /**
  * Deserializes binary data (in protobuf wire format).
- * @param {jspb.ByteSource} bytes The bytes to deserialize.
+ * @param {jspb.binary.bytesource.ByteSource} bytes The bytes to deserialize.
  * @return {!proto.dropz.SetPreviewSessionResponse}
  */
 proto.dropz.SetPreviewSessionResponse.deserializeBinary = function(bytes) {
@@ -13445,7 +13439,7 @@ proto.dropz.PreviewVideoRequest.prototype.toObject = function(opt_includeInstanc
  */
 proto.dropz.PreviewVideoRequest.toObject = function(includeInstance, msg) {
   var f, obj = {
-    videoPath: jspb.Message.getFieldWithDefault(msg, 1, "")
+videoPath: jspb.Message.getFieldWithDefault(msg, 1, "")
   };
 
   if (includeInstance) {
@@ -13458,7 +13452,7 @@ proto.dropz.PreviewVideoRequest.toObject = function(includeInstance, msg) {
 
 /**
  * Deserializes binary data (in protobuf wire format).
- * @param {jspb.ByteSource} bytes The bytes to deserialize.
+ * @param {jspb.binary.bytesource.ByteSource} bytes The bytes to deserialize.
  * @return {!proto.dropz.PreviewVideoRequest}
  */
 proto.dropz.PreviewVideoRequest.deserializeBinary = function(bytes) {
@@ -13483,7 +13477,7 @@ proto.dropz.PreviewVideoRequest.deserializeBinaryFromReader = function(msg, read
     var field = reader.getFieldNumber();
     switch (field) {
     case 1:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.setVideoPath(value);
       break;
     default:
@@ -13575,7 +13569,7 @@ proto.dropz.PreviewVideoResponse.prototype.toObject = function(opt_includeInstan
  */
 proto.dropz.PreviewVideoResponse.toObject = function(includeInstance, msg) {
   var f, obj = {
-    previewPath: jspb.Message.getFieldWithDefault(msg, 1, "")
+previewPath: jspb.Message.getFieldWithDefault(msg, 1, "")
   };
 
   if (includeInstance) {
@@ -13588,7 +13582,7 @@ proto.dropz.PreviewVideoResponse.toObject = function(includeInstance, msg) {
 
 /**
  * Deserializes binary data (in protobuf wire format).
- * @param {jspb.ByteSource} bytes The bytes to deserialize.
+ * @param {jspb.binary.bytesource.ByteSource} bytes The bytes to deserialize.
  * @return {!proto.dropz.PreviewVideoResponse}
  */
 proto.dropz.PreviewVideoResponse.deserializeBinary = function(bytes) {
@@ -13613,7 +13607,7 @@ proto.dropz.PreviewVideoResponse.deserializeBinaryFromReader = function(msg, rea
     var field = reader.getFieldNumber();
     switch (field) {
     case 1:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.setPreviewPath(value);
       break;
     default:
@@ -13712,8 +13706,8 @@ proto.dropz.RequestMediaDownloadRequest.prototype.toObject = function(opt_includ
  */
 proto.dropz.RequestMediaDownloadRequest.toObject = function(includeInstance, msg) {
   var f, obj = {
-    cameraId: jspb.Message.getFieldWithDefault(msg, 1, ""),
-    fileNamesList: (f = jspb.Message.getRepeatedField(msg, 2)) == null ? undefined : f
+cameraId: jspb.Message.getFieldWithDefault(msg, 1, ""),
+fileNamesList: (f = jspb.Message.getRepeatedField(msg, 2)) == null ? undefined : f
   };
 
   if (includeInstance) {
@@ -13726,7 +13720,7 @@ proto.dropz.RequestMediaDownloadRequest.toObject = function(includeInstance, msg
 
 /**
  * Deserializes binary data (in protobuf wire format).
- * @param {jspb.ByteSource} bytes The bytes to deserialize.
+ * @param {jspb.binary.bytesource.ByteSource} bytes The bytes to deserialize.
  * @return {!proto.dropz.RequestMediaDownloadRequest}
  */
 proto.dropz.RequestMediaDownloadRequest.deserializeBinary = function(bytes) {
@@ -13751,11 +13745,11 @@ proto.dropz.RequestMediaDownloadRequest.deserializeBinaryFromReader = function(m
     var field = reader.getFieldNumber();
     switch (field) {
     case 1:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.setCameraId(value);
       break;
     case 2:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.addFileNames(value);
       break;
     default:
@@ -13891,7 +13885,7 @@ proto.dropz.RequestMediaDownloadResponse.prototype.toObject = function(opt_inclu
  */
 proto.dropz.RequestMediaDownloadResponse.toObject = function(includeInstance, msg) {
   var f, obj = {
-    entry: (f = msg.getEntry()) && proto.dropz.SyncQueueEntry.toObject(includeInstance, f)
+entry: (f = msg.getEntry()) && proto.dropz.SyncQueueEntry.toObject(includeInstance, f)
   };
 
   if (includeInstance) {
@@ -13904,7 +13898,7 @@ proto.dropz.RequestMediaDownloadResponse.toObject = function(includeInstance, ms
 
 /**
  * Deserializes binary data (in protobuf wire format).
- * @param {jspb.ByteSource} bytes The bytes to deserialize.
+ * @param {jspb.binary.bytesource.ByteSource} bytes The bytes to deserialize.
  * @return {!proto.dropz.RequestMediaDownloadResponse}
  */
 proto.dropz.RequestMediaDownloadResponse.deserializeBinary = function(bytes) {

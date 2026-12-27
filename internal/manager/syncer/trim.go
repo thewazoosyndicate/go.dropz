@@ -40,7 +40,7 @@ func (c *Coordinator) VideoKeyframes(src string) ([]int64, int64, error) {
 // at or before startMs (snapped here, whatever the caller sent) and the
 // video, audio, and GPMF telemetry tracks are byte-identical. The
 // original is never touched. Best effort afterwards: a thumbnail, and a
-// preview cut from the source's proxy so the new clip plays at once.
+// preview.
 func (c *Coordinator) TrimVideo(src string, startMs, endMs int64) (*model.TrimResult, error) {
 	ff := ffmpegPath()
 	if ff == "" {
@@ -136,24 +136,39 @@ func (c *Coordinator) TrimVideo(src string, startMs, endMs int64) (*model.TrimRe
 		}
 	}
 
-	// The proxy is 480p VP9 already; re-encoding a slice of it takes a
-	// few seconds and keeps the new clip playable in-app without
-	// decoding the full-res original.
-	if srcPreview := PreviewPath(dir, base); fileExists(srcPreview) {
-		preview := PreviewPath(dir, outName)
-		ptmp := preview + ".partial"
-		pcmd := exec.CommandContext(ctx, ff, "-y", "-v", "error",
-			"-ss", msArg(startMs), "-to", msArg(endMs), "-i", srcPreview,
-			"-c:v", "libvpx-vp9", "-row-mt", "1", "-deadline", "realtime", "-cpu-used", "7",
-			"-crf", "34", "-b:v", "0", "-c:a", "libopus", "-b:a", "64k", "-f", "webm", ptmp)
-		if outp, err := pcmd.CombinedOutput(); err != nil {
-			_ = os.Remove(ptmp)
-			c.log.Debug("Trim preview failed", "out", outName, "err", err, "ffmpeg", strings.TrimSpace(string(outp)))
-		} else if err := os.Rename(ptmp, preview); err == nil {
-			result.PreviewPath = preview
-		}
-	}
+	c.previewTrim(PreviewPath(dir, base), PreviewPath(dir, outName), startMs, endMs)
 	return result, nil
+}
+
+// previewTrim cuts the new clip's preview from its source's, many times
+// cheaper than decoding the full-res file. In the background: it takes ten
+// times as long as the trim. Opening the clip meanwhile waits for this one.
+func (c *Coordinator) previewTrim(srcPreview, preview string, startMs, endMs int64) {
+	if !fileExists(srcPreview) {
+		return
+	}
+	g, first := c.claimPreview(preview)
+	if !first {
+		return
+	}
+	c.wg.Add(1)
+	go func() {
+		defer c.wg.Done()
+		c.finishPreview(g, preview, func(ctx context.Context) error {
+			tmp := preview + ".partial"
+			cmd := exec.CommandContext(ctx, ffmpegPath(), "-y", "-v", "error",
+				"-ss", msArg(startMs), "-to", msArg(endMs), "-i", srcPreview,
+				"-c:v", "libvpx-vp9", "-row-mt", "1", "-deadline", "realtime", "-cpu-used", "7",
+				"-crf", "34", "-b:v", "0", "-c:a", "libopus", "-b:a", "64k", "-f", "webm", tmp)
+			if outp, err := cmd.CombinedOutput(); err != nil {
+				_ = os.Remove(tmp)
+				c.log.Warn("Trim preview failed", "preview", filepath.Base(preview), "err", err, "ffmpeg", strings.TrimSpace(string(outp)))
+				return err
+			}
+			return os.Rename(tmp, preview)
+		})
+		c.notifier()
+	}()
 }
 
 // snapToKeyframe returns the last keyframe at or before ms; a file

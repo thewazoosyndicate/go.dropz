@@ -3,7 +3,7 @@
   // handles on the scrubber, the in-handle snapping to the full-res
   // file's real keyframes so the saved cut is what the timeline showed.
   import { getPlayerTarget, closePlayer, openPlayer, addToast, addLog } from '../lib/stores/ui.svelte.js';
-  import { getVideoKeyframes, trimVideo, loadVideos } from '../lib/grpc/actions.js';
+  import { getVideoKeyframes, trimVideo, previewVideo, loadVideos } from '../lib/grpc/actions.js';
   import { formatBytes } from '../lib/format.js';
   import Button from './ui/Button.svelte';
   import IconButton from './ui/IconButton.svelte';
@@ -27,6 +27,8 @@
   let fullscreen = $state(false);
   let idle = $state(false);
   let idleTimer = null;
+  // A touch laptop reports a fine pointer until the screen is used
+  let touch = $state(!!window.matchMedia?.('(any-pointer: coarse)').matches);
 
   function toggleFullscreen() {
     if (!player) return;
@@ -47,6 +49,24 @@
     }, 2500);
   }
 
+  let revealTap = false;
+  function onPlayerPointerDown(e) {
+    if (e.pointerType === 'touch') touch = true;
+    // Hidden controls: the first tap only brings them back
+    revealTap = e.pointerType === 'touch' && idle;
+    wake();
+  }
+
+  function onVideoClick() {
+    if (revealTap) { revealTap = false; return; }
+    togglePlay();
+  }
+
+  // An accidental tap beside the player must not lose a selection
+  function onOverlayClick(e) {
+    if (e.target === e.currentTarget && !trimming) closePlayer();
+  }
+
   $effect(() => {
     if (video) video.volume = volume;
   });
@@ -61,6 +81,7 @@
   let loopSelection = $state(false);
   let saving = $state(false);
   let saved = $state(null);
+  let openingSaved = $state(false);
 
   const MIN_LEN = 0.5;
   let canTrim = $derived(!!target?.sourcePath && !/\.360$/i.test(target.sourcePath));
@@ -137,7 +158,8 @@
         keyframesLoaded = true;
         if (r.durationMs > 0 && outTime >= duration) outTime = Math.min(duration, r.durationMs / 1000);
       } catch (e) {
-        addToast(e.message || 'Could not read keyframes', 'error');
+        addToast('Could not read the exact cut points, the start may move by up to a second', 'error');
+        addLog(`Keyframes of ${target?.title}: ${e.details || e.message}`, 'error');
       }
     }
   }
@@ -198,10 +220,15 @@
     return duration * x / rect.width;
   }
 
+  // Where the handle was grabbed, so it does not jump under the finger
+  let grabOffset = 0;
   function onPointerDown(e, what) {
     e.preventDefault();
-    e.stopPropagation();
+    e.stopPropagation(); // the timeline behind a handle would seek instead
     dragging = what;
+    const rect = timeline.getBoundingClientRect();
+    const at = what === 'in' ? inTime : outTime;
+    grabOffset = what === 'play' ? 0 : e.clientX - (rect.left + rect.width * pct(at) / 100);
     timeline.setPointerCapture(e.pointerId);
     onPointerMove(e);
   }
@@ -209,7 +236,7 @@
   let scrubPending = false;
   function onPointerMove(e) {
     if (dragging) {
-      const t = timeAt(e.clientX);
+      const t = timeAt(e.clientX - grabOffset);
       if (dragging === 'in') setIn(t);
       else if (dragging === 'out') setOut(t);
       // Show the frame under the handle while it moves, throttled to
@@ -219,7 +246,7 @@
         scrubPending = true;
         requestAnimationFrame(() => { scrubPending = false; seek(preview, true); });
       }
-    } else {
+    } else if (e.pointerType !== 'touch') {
       hoverTime = timeAt(e.clientX);
     }
   }
@@ -240,9 +267,13 @@
     else return;
     e.preventDefault();
     e.stopPropagation();
-    // Handles walk keyframe to keyframe; the end also reaches the clip's tail
+    stepHandle(which, delta, big);
+  }
+
+  // Handles walk keyframe to keyframe; the end also reaches the clip's tail
+  function stepHandle(which, delta, steps = 1) {
     let t = which === 'in' ? inTime : outTime;
-    for (let i = 0; i < big; i++) {
+    for (let i = 0; i < steps; i++) {
       const n = neighborKeyframe(t, delta);
       t = (which === 'out' && delta > 0 && n === t) ? duration : n;
     }
@@ -312,19 +343,31 @@
       addLog(`Trimmed ${target.title} to ${r.name}`, 'info');
       loadVideos();
     } catch (e) {
-      addToast(e.message || 'Trim failed', 'error');
-      addLog(`Trim failed: ${e.message}`, 'error');
+      addToast(e.details || e.message || 'Trim failed', 'error');
+      addLog(`Trim failed: ${e.details || e.message}`, 'error');
     } finally {
       saving = false;
     }
   }
 
-  function playSaved() {
-    if (!saved?.previewPath) return;
+  // Its preview may still be in the making: the backend answers when it is done
+  async function playSaved() {
+    if (!saved || openingSaved) return;
     const s = saved;
-    closePlayer();
-    // Re-open on the next tick so the reset effect runs for the new clip
-    setTimeout(() => openPlayer(s.previewPath, s.name, s.outputPath, s.sizeBytes), 0);
+    const from = target;
+    openingSaved = true;
+    try {
+      const path = await previewVideo(s.outputPath);
+      loadVideos();
+      if (getPlayerTarget() !== from) return; // closed or replaced meanwhile
+      closePlayer();
+      // Re-open on the next tick so the reset effect runs for the new clip
+      setTimeout(() => openPlayer(path, s.name, s.outputPath, s.sizeBytes), 0);
+    } catch (e) {
+      addToast(e.details || e.message || 'Preview failed', 'error');
+    } finally {
+      openingSaved = false;
+    }
   }
 
   function showSaved() {
@@ -341,15 +384,34 @@
   function pct(t) { return duration > 0 ? (100 * t / duration) : 0; }
 </script>
 
+{#snippet point(which, label, what, time, key)}
+  <div class="point-group">
+    {#if touch}
+      <button class="point step" onclick={() => stepHandle(which, -1)} aria-label="Move the {what} earlier">
+        <i class="fas fa-chevron-left" aria-hidden="true"></i>
+      </button>
+    {/if}
+    <button class="point" onclick={() => which === 'in' ? setIn(currentTime) : setOut(currentTime)}
+            title="Set {what} to the playhead ({key})">
+      <span class="k">{label}</span> <span class="v">{fmt(time)}</span>
+    </button>
+    {#if touch}
+      <button class="point step" onclick={() => stepHandle(which, 1)} aria-label="Move the {what} later">
+        <i class="fas fa-chevron-right" aria-hidden="true"></i>
+      </button>
+    {/if}
+  </div>
+{/snippet}
+
 <svelte:window onkeydown={onKeydown} />
 <svelte:document onfullscreenchange={onFullscreenChange} />
 
 {#if target}
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-  <div class="player-overlay" onclick={(e) => { if (e.target === e.currentTarget) closePlayer(); }}>
+  <div class="player-overlay" onclick={onOverlayClick}>
     <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-    <div class={['player', { fullscreen, idle }]} bind:this={player} tabindex="-1"
-         onmousemove={wake} onpointerdown={wake}
+    <div class={['player', { fullscreen, idle, touch }]} bind:this={player} tabindex="-1"
+         onmousemove={wake} onpointerdowncapture={onPlayerPointerDown}
          role="dialog" aria-modal="true" aria-label={target.title}>
       <div class="player-header">
         <span class="player-title">{target.title}</span>
@@ -367,7 +429,7 @@
       <video bind:this={video} src={'file://' + target.path} autoplay {muted}
              onloadedmetadata={onLoaded} ontimeupdate={onTimeUpdate}
              onplay={() => { playing = true; wake(); }} onpause={() => { playing = false; wake(); }}
-             onclick={togglePlay} ondblclick={toggleFullscreen}></video>
+             onclick={onVideoClick} ondblclick={toggleFullscreen}></video>
 
       <div class="controls">
       <div class={['transport', { dragging: !!dragging }]}>
@@ -432,20 +494,14 @@
               <i class="fas fa-check" aria-hidden="true"></i>
               <span class="saved-text">Saved <strong>{saved.name}</strong> · {formatBytes(saved.sizeBytes)}</span>
               <span class="spacer"></span>
-              {#if saved.previewPath}
-                <Button size="sm" icon="fa-play" onclick={playSaved}>Play it</Button>
-              {/if}
+              <Button size="sm" icon={openingSaved ? 'fa-spinner fa-spin' : 'fa-play'} disabled={openingSaved} onclick={playSaved}>Play it</Button>
               <Button size="sm" icon="fa-folder-open" onclick={showSaved}>Show in folder</Button>
               <Button size="sm" variant="primary" onclick={() => { saved = null; }}>Trim again</Button>
             </div>
           {:else}
             <div class="points">
-              <button class="point" onclick={() => setIn(currentTime)} title="Set start to the playhead (I)">
-                <span class="k">In</span> <span class="v">{fmt(inTime)}</span>
-              </button>
-              <button class="point" onclick={() => setOut(currentTime)} title="Set end to the playhead (O)">
-                <span class="k">Out</span> <span class="v">{fmt(outTime)}</span>
-              </button>
+              {@render point('in', 'In', 'start', inTime, 'I')}
+              {@render point('out', 'Out', 'end', outTime, 'O')}
               <span class="length">
                 <span class="k">Length</span> <span class="v">{selectionLength.toFixed(1)} s</span>
                 {#if estimatedBytes > 0}<span class="muted">· about {formatBytes(estimatedBytes)}</span>{/if}
@@ -466,14 +522,14 @@
             </Button>
           {/if}
         </div>
-        <div class="keys">
+        {#if !touch}<div class="keys">
           <span><kbd>I</kbd> <kbd>O</kbd> set in / out</span>
           <span><kbd>[</kbd> <kbd>]</kbd> jump</span>
           <span><kbd>←</kbd> <kbd>→</kbd> next keyframe, <kbd>Shift</kbd> for 5</span>
           <span><kbd>Space</kbd> play</span>
           <span><kbd>Enter</kbd> save</span>
           <span><kbd>Esc</kbd> leave trim</span>
-        </div>
+        </div>{/if}
       {/if}
       </div>
     </div>
@@ -745,6 +801,29 @@
     font-size: 0.8rem;
   }
   .point:hover { border-color: white; }
+  .point-group { display: flex; gap: 4px; }
+
+  /* Fingers: 44px targets, and handles that reach outwards, so two close
+     together can still be told apart */
+  .touch .timeline { height: 64px; }
+  .touch .track, .touch .timeline:hover .track { top: 27px; height: 10px; }
+  .touch .ticks { top: 40px; }
+  .touch .playhead { top: 20px; height: 24px; }
+  .touch .handle { width: 48px; height: 64px; }
+  .touch .handle.in { margin-left: -40px; justify-content: flex-end; }
+  .touch .handle.out { margin-left: -8px; justify-content: flex-start; }
+  .touch .handle .grip { width: 20px; height: 44px; margin: 0 -2px; }
+  .touch .handle .grip::before { left: 8px; top: 16px; }
+  .touch .handle .grip::after { left: 11px; top: 16px; }
+  .touch .handle.in .label { left: 40px; }
+  .touch .handle.out .label { left: 8px; }
+  .touch :global(.icon-btn) { width: 44px; height: 44px; }
+  .touch :global(.btn), .touch .point { min-height: 44px; font-size: 0.85rem; }
+  .touch :global(.btn) { padding: 8px 14px; }
+  .touch .point { align-items: center; padding: 8px 12px; }
+  .touch .point.step { min-width: 44px; justify-content: center; }
+  .touch .volume input[type="range"] { height: 8px; border-radius: 4px; }
+  .touch .volume input[type="range"]::-webkit-slider-thumb { width: 24px; height: 24px; }
   .length { display: flex; align-items: baseline; gap: 6px; font-size: 0.8rem; padding: 4px 4px; }
   .k { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.04em; color: rgba(255, 255, 255, 0.65); }
   .v { font-variant-numeric: tabular-nums; font-weight: 600; }

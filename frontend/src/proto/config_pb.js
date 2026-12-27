@@ -13,13 +13,7 @@
 
 var jspb = require('google-protobuf');
 var goog = jspb;
-var global = (function() {
-  if (this) { return this; }
-  if (typeof window !== 'undefined') { return window; }
-  if (typeof global !== 'undefined') { return global; }
-  if (typeof self !== 'undefined') { return self; }
-  return Function('return this')();
-}.call(null));
+var global = globalThis;
 
 var google_protobuf_timestamp_pb = require('google-protobuf/google/protobuf/timestamp_pb.js');
 goog.object.extend(proto, google_protobuf_timestamp_pb);
@@ -166,17 +160,17 @@ proto.dropz.Config.prototype.toObject = function(opt_includeInstance) {
  */
 proto.dropz.Config.toObject = function(includeInstance, msg) {
   var f, obj = {
-    syncEnabled: jspb.Message.getBooleanFieldWithDefault(msg, 2, false),
-    connectTimeoutSeconds: jspb.Message.getFieldWithDefault(msg, 4, 0),
-    daysThreshold: jspb.Message.getFieldWithDefault(msg, 5, 0),
-    destinationFolder: jspb.Message.getFieldWithDefault(msg, 6, ""),
-    inactivityTimeoutSeconds: jspb.Message.getFieldWithDefault(msg, 7, 0),
-    statusCheckIntervalSeconds: jspb.Message.getFieldWithDefault(msg, 12, 0),
-    checkOnReturn: jspb.Message.getBooleanFieldWithDefault(msg, 13, false),
-    turboEnabled: jspb.Message.getBooleanFieldWithDefault(msg, 14, false),
-    setTimeEnabled: jspb.Message.getBooleanFieldWithDefault(msg, 9, false),
-    logLevel: jspb.Message.getFieldWithDefault(msg, 10, ""),
-    lastUpdated: (f = msg.getLastUpdated()) && google_protobuf_timestamp_pb.Timestamp.toObject(includeInstance, f)
+syncEnabled: jspb.Message.getBooleanFieldWithDefault(msg, 2, false),
+connectTimeoutSeconds: jspb.Message.getFieldWithDefault(msg, 4, 0),
+daysThreshold: jspb.Message.getFieldWithDefault(msg, 5, 0),
+destinationFolder: jspb.Message.getFieldWithDefault(msg, 6, ""),
+inactivityTimeoutSeconds: jspb.Message.getFieldWithDefault(msg, 7, 0),
+statusCheckIntervalSeconds: jspb.Message.getFieldWithDefault(msg, 12, 0),
+checkOnReturn: jspb.Message.getBooleanFieldWithDefault(msg, 13, false),
+turboEnabled: jspb.Message.getBooleanFieldWithDefault(msg, 14, false),
+setTimeEnabled: jspb.Message.getBooleanFieldWithDefault(msg, 9, false),
+logLevel: jspb.Message.getFieldWithDefault(msg, 10, ""),
+lastUpdated: (f = msg.getLastUpdated()) && google_protobuf_timestamp_pb.Timestamp.toObject(includeInstance, f)
   };
 
   if (includeInstance) {
@@ -189,7 +183,7 @@ proto.dropz.Config.toObject = function(includeInstance, msg) {
 
 /**
  * Deserializes binary data (in protobuf wire format).
- * @param {jspb.ByteSource} bytes The bytes to deserialize.
+ * @param {jspb.binary.bytesource.ByteSource} bytes The bytes to deserialize.
  * @return {!proto.dropz.Config}
  */
 proto.dropz.Config.deserializeBinary = function(bytes) {
@@ -226,7 +220,7 @@ proto.dropz.Config.deserializeBinaryFromReader = function(msg, reader) {
       msg.setDaysThreshold(value);
       break;
     case 6:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.setDestinationFolder(value);
       break;
     case 7:
@@ -250,7 +244,7 @@ proto.dropz.Config.deserializeBinaryFromReader = function(msg, reader) {
       msg.setSetTimeEnabled(value);
       break;
     case 10:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.setLogLevel(value);
       break;
     case 11:
@@ -630,7 +624,7 @@ proto.dropz.GetConfigRequest.toObject = function(includeInstance, msg) {
 
 /**
  * Deserializes binary data (in protobuf wire format).
- * @param {jspb.ByteSource} bytes The bytes to deserialize.
+ * @param {jspb.binary.bytesource.ByteSource} bytes The bytes to deserialize.
  * @return {!proto.dropz.GetConfigRequest}
  */
 proto.dropz.GetConfigRequest.deserializeBinary = function(bytes) {
@@ -718,7 +712,7 @@ proto.dropz.GetConfigResponse.prototype.toObject = function(opt_includeInstance)
  */
 proto.dropz.GetConfigResponse.toObject = function(includeInstance, msg) {
   var f, obj = {
-    config: (f = msg.getConfig()) && proto.dropz.Config.toObject(includeInstance, f)
+config: (f = msg.getConfig()) && proto.dropz.Config.toObject(includeInstance, f)
   };
 
   if (includeInstance) {
@@ -731,7 +725,7 @@ proto.dropz.GetConfigResponse.toObject = function(includeInstance, msg) {
 
 /**
  * Deserializes binary data (in protobuf wire format).
- * @param {jspb.ByteSource} bytes The bytes to deserialize.
+ * @param {jspb.binary.bytesource.ByteSource} bytes The bytes to deserialize.
  * @return {!proto.dropz.GetConfigResponse}
  */
 proto.dropz.GetConfigResponse.deserializeBinary = function(bytes) {
@@ -896,10 +890,10 @@ proto.dropz.UpdateSettingRequest.prototype.toObject = function(opt_includeInstan
  */
 proto.dropz.UpdateSettingRequest.toObject = function(includeInstance, msg) {
   var f, obj = {
-    settingName: jspb.Message.getFieldWithDefault(msg, 1, ""),
-    boolValue: jspb.Message.getBooleanFieldWithDefault(msg, 2, false),
-    intValue: jspb.Message.getFieldWithDefault(msg, 3, 0),
-    stringValue: jspb.Message.getFieldWithDefault(msg, 4, "")
+settingName: jspb.Message.getFieldWithDefault(msg, 1, ""),
+boolValue: (f = jspb.Message.getBooleanField(msg, 2)) == null ? undefined : f,
+intValue: (f = jspb.Message.getField(msg, 3)) == null ? undefined : f,
+stringValue: (f = jspb.Message.getField(msg, 4)) == null ? undefined : f
   };
 
   if (includeInstance) {
@@ -912,7 +906,7 @@ proto.dropz.UpdateSettingRequest.toObject = function(includeInstance, msg) {
 
 /**
  * Deserializes binary data (in protobuf wire format).
- * @param {jspb.ByteSource} bytes The bytes to deserialize.
+ * @param {jspb.binary.bytesource.ByteSource} bytes The bytes to deserialize.
  * @return {!proto.dropz.UpdateSettingRequest}
  */
 proto.dropz.UpdateSettingRequest.deserializeBinary = function(bytes) {
@@ -937,7 +931,7 @@ proto.dropz.UpdateSettingRequest.deserializeBinaryFromReader = function(msg, rea
     var field = reader.getFieldNumber();
     switch (field) {
     case 1:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.setSettingName(value);
       break;
     case 2:
@@ -949,7 +943,7 @@ proto.dropz.UpdateSettingRequest.deserializeBinaryFromReader = function(msg, rea
       msg.setIntValue(value);
       break;
     case 4:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.setStringValue(value);
       break;
     default:
@@ -1170,7 +1164,7 @@ proto.dropz.ResetSettingRequest.prototype.toObject = function(opt_includeInstanc
  */
 proto.dropz.ResetSettingRequest.toObject = function(includeInstance, msg) {
   var f, obj = {
-    settingName: jspb.Message.getFieldWithDefault(msg, 1, "")
+settingName: jspb.Message.getFieldWithDefault(msg, 1, "")
   };
 
   if (includeInstance) {
@@ -1183,7 +1177,7 @@ proto.dropz.ResetSettingRequest.toObject = function(includeInstance, msg) {
 
 /**
  * Deserializes binary data (in protobuf wire format).
- * @param {jspb.ByteSource} bytes The bytes to deserialize.
+ * @param {jspb.binary.bytesource.ByteSource} bytes The bytes to deserialize.
  * @return {!proto.dropz.ResetSettingRequest}
  */
 proto.dropz.ResetSettingRequest.deserializeBinary = function(bytes) {
@@ -1208,7 +1202,7 @@ proto.dropz.ResetSettingRequest.deserializeBinaryFromReader = function(msg, read
     var field = reader.getFieldNumber();
     switch (field) {
     case 1:
-      var value = /** @type {string} */ (reader.readString());
+      var value = /** @type {string} */ (reader.readStringRequireUtf8());
       msg.setSettingName(value);
       break;
     default:

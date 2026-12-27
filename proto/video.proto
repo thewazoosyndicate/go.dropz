@@ -58,7 +58,7 @@ message TrimVideoResponse {
   string output_path = 1;
   string name = 2;
   string thumbnail_path = 3;  // empty when the thumbnail could not be made
-  string preview_path = 4;    // empty when the source had no proxy
+  reserved 4;
   int64 size_bytes = 5;
   int64 start_ms = 6;         // where the cut really starts
   int64 end_ms = 7;

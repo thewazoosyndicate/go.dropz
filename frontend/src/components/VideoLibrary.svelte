@@ -106,7 +106,7 @@
       openPlayer(path, item.name, item.localPath, item.sizeBytes);
       loadVideos();
     } catch (e) {
-      addToast(e.message || 'Preview generation failed', 'error');
+      addToast(e.details || e.message || 'Preview generation failed', 'error');
     } finally {
       pendingKey = null;
     }

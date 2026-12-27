@@ -66,3 +66,31 @@ func TestTrimKeepsTheTimeOfItsSource(t *testing.T) {
 		t.Errorf("trimmed clip dated %v, filmed %v", fi.ModTime(), filmed)
 	}
 }
+
+func TestOpeningATrimWaitsForItsPreview(t *testing.T) {
+	c := &Coordinator{ctx: context.Background(), log: slog.New(slog.DiscardHandler)}
+	clip := filepath.Join(t.TempDir(), "GX010001_trim-0001-0003.MP4")
+	out := PreviewPath(filepath.Dir(clip), filepath.Base(clip))
+	c.transcode = func(context.Context, string, string) error {
+		t.Error("decoded the full-res clip while its preview was being cut")
+		return nil
+	}
+	g, first := c.claimPreview(out)
+	if !first {
+		t.Fatal("nobody else is making it")
+	}
+	opened := make(chan string)
+	go func() {
+		path, _ := c.GeneratePreviewFile(clip)
+		opened <- path
+	}()
+	select {
+	case <-opened:
+		t.Fatal("opened before the preview was there")
+	case <-time.After(50 * time.Millisecond):
+	}
+	c.finishPreview(g, out, func(context.Context) error { return os.WriteFile(out, []byte("x"), 0644) })
+	if got := <-opened; got != out {
+		t.Errorf("opened %q, want %q", got, out)
+	}
+}

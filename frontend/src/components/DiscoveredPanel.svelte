@@ -3,6 +3,7 @@
   import DiscoveredRow from './DiscoveredRow.svelte';
   import Button from './ui/Button.svelte';
   import { getDiscoveredDevices, getNearbyCount } from '../lib/stores/devices.svelte.js';
+  import { getBluetoothProblem } from '../lib/stores/connection.svelte.js';
   import { getSearchQuery, getSortBy } from '../lib/stores/ui.svelte.js';
   import { pairAllInPairingMode } from '../lib/grpc/actions.js';
 
@@ -58,8 +59,13 @@
     {#if filteredDevices.length === 0}
       <div class="empty-state">
         <img src="imgs/3_dropz.svg" alt="Dropz" class="empty-logo" />
-        <p>No cameras nearby</p>
-        <p class="hint">Cameras appear here when they are on and within Bluetooth range.</p>
+        {#if getBluetoothProblem()}
+          <p>{getBluetoothProblem()}</p>
+          <p class="hint">Cameras appear here once Bluetooth works. No restart needed.</p>
+        {:else}
+          <p>No cameras nearby</p>
+          <p class="hint">Cameras appear here when they are on and within Bluetooth range.</p>
+        {/if}
       </div>
     {:else}
       <div class="device-list">

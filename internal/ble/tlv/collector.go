@@ -6,17 +6,9 @@ import (
 	"time"
 )
 
-// NewFragmentCollector creates a new fragment collector with the specified timeout
+// NewFragmentCollector drops a message that is still incomplete after timeout.
 func NewFragmentCollector(timeout time.Duration) *FragmentCollector {
-	fc := &FragmentCollector{
-		fragments: make(map[byte]*MessageFragments),
-		timeout:   timeout,
-		stopCh:    make(chan struct{}),
-	}
-
-	go fc.cleanupStaleFragments()
-
-	return fc
+	return &FragmentCollector{timeout: timeout}
 }
 
 // SetLogger enables diagnostics for silently discarded data; nil stays silent.
@@ -26,154 +18,56 @@ func (fc *FragmentCollector) SetLogger(log *slog.Logger) {
 	fc.log = log
 }
 
-// Stop terminates the background cleanup goroutine
-func (fc *FragmentCollector) Stop() {
-	close(fc.stopCh)
-}
-
-// Reset clears all pending fragments
-func (fc *FragmentCollector) Reset() {
-	fc.mu.Lock()
-	defer fc.mu.Unlock()
-	fc.fragments = make(map[byte]*MessageFragments)
-}
-
-// ProcessFragment processes a TLV packet fragment and returns a complete message if ready
+// ProcessFragment takes one packet and returns the message it completes, if any.
 func (fc *FragmentCollector) ProcessFragment(data []byte) (*TLVMessage, error) {
 	header, err := ParseHeader(data)
 	if err != nil {
 		return nil, fmt.Errorf("failed to parse header: %w", err)
 	}
-
 	payload, err := ExtractPayload(data, header)
 	if err != nil {
 		return nil, fmt.Errorf("failed to extract payload: %w", err)
 	}
 
+	fc.mu.Lock()
+	defer fc.mu.Unlock()
 	if header.IsStart {
-		return fc.handleStartPacket(header, payload)
-	}
-
-	if header.IsContinuation {
-		return fc.handleContinuationPacket(header, payload)
-	}
-
-	return nil, fmt.Errorf("packet is neither start nor continuation")
-}
-
-func (fc *FragmentCollector) handleStartPacket(header *PacketHeader, payload []byte) (*TLVMessage, error) {
-	if len(payload) < 2 {
-		return nil, fmt.Errorf("start packet payload too short: %d bytes", len(payload))
-	}
-
-	commandID := payload[0]
-
-	fc.mu.Lock()
-	defer fc.mu.Unlock()
-
-	delete(fc.fragments, commandID)
-
-	// Single-packet message
-	if header.MessageLength <= len(payload) {
-		msg, err := ParseTLVResponse(payload[:header.MessageLength])
-		if err != nil {
-			return nil, err
+		fc.dropPending("superseded by a new message")
+		fc.pending = &pendingMessage{length: header.MessageLength, startTime: time.Now()}
+	} else {
+		if fc.pending != nil && time.Since(fc.pending.startTime) > fc.timeout {
+			fc.dropPending("timed out")
 		}
-		msg.Timestamp = time.Now()
-		return msg, nil
-	}
-
-	// Multi-packet message — create fragment tracker
-	fragments := &MessageFragments{
-		commandID:      commandID,
-		expectedLength: header.MessageLength,
-		data:           append([]byte(nil), payload...),
-		lastPacketNum:  -1,
-		startTime:      time.Now(),
-	}
-
-	fc.fragments[commandID] = fragments
-
-	return nil, nil
-}
-
-func (fc *FragmentCollector) handleContinuationPacket(header *PacketHeader, payload []byte) (*TLVMessage, error) {
-	fc.mu.Lock()
-	defer fc.mu.Unlock()
-
-	var fragments *MessageFragments
-	for _, frag := range fc.fragments {
-		expectedCounter := (frag.lastPacketNum + 1) & 0x0F
-		if header.PacketCounter == expectedCounter {
-			fragments = frag
-			break
+		if fc.pending == nil {
+			return nil, fmt.Errorf("continuation packet %d with no matching start packet", header.PacketCounter)
 		}
-	}
-
-	if fragments == nil {
-		return nil, fmt.Errorf("continuation packet %d with no matching start packet", header.PacketCounter)
-	}
-
-	// A duplicated packet (stale BlueZ watcher, retransmission) fails this
-	// check and is dropped; the original stream continues undamaged.
-	if err := ValidatePacketSequence(fragments.lastPacketNum, header.PacketCounter); err != nil {
-		return nil, fmt.Errorf("packet sequence error for command 0x%02X: %w", fragments.commandID, err)
-	}
-
-	fragments.data = append(fragments.data, payload...)
-	fragments.lastPacketNum = header.PacketCounter
-
-	if len(fragments.data) >= fragments.expectedLength {
-		return fc.assembleMessage(fragments)
-	}
-
-	return nil, nil
-}
-
-func (fc *FragmentCollector) assembleMessage(fragments *MessageFragments) (*TLVMessage, error) {
-	fullData := fragments.data
-	if len(fullData) > fragments.expectedLength {
-		fullData = fullData[:fragments.expectedLength]
-	}
-
-	msg, err := ParseTLVResponse(fullData)
-	if err != nil {
-		return nil, fmt.Errorf("failed to parse assembled message: %w", err)
-	}
-
-	msg.Timestamp = time.Now()
-	delete(fc.fragments, fragments.commandID)
-
-	return msg, nil
-}
-
-func (fc *FragmentCollector) cleanupStaleFragments() {
-	ticker := time.NewTicker(time.Duration(CleanupInterval) * time.Millisecond)
-	defer ticker.Stop()
-
-	for {
-		select {
-		case <-fc.stopCh:
-			return
-		case <-ticker.C:
-			fc.mu.Lock()
-			now := time.Now()
-			for cmdID, fragments := range fc.fragments {
-				if now.Sub(fragments.startTime) > fc.timeout {
-					delete(fc.fragments, cmdID)
-					if fc.log != nil {
-						// The cause behind a later command timeout: the
-						// response started arriving but never completed
-						fc.log.Debug("Stale message fragments evicted",
-							"cmd", fmt.Sprintf("0x%02X", cmdID),
-							"received", len(fragments.data),
-							"expected", fragments.expectedLength)
-					}
-				}
-			}
-			fc.mu.Unlock()
+		// A duplicated packet (stale BlueZ watcher, retransmission) fails this
+		// check and is dropped; the original stream continues undamaged.
+		if expected := fc.pending.packets & PacketCountMask; header.PacketCounter != expected {
+			return nil, fmt.Errorf("packet sequence error: expected %d, got %d", expected, header.PacketCounter)
 		}
+		fc.pending.packets++
 	}
+
+	msg := fc.pending
+	msg.data = append(msg.data, payload...)
+	if len(msg.data) < msg.length {
+		return nil, nil
+	}
+	fc.pending = nil
+	return ParseTLVResponse(msg.data[:msg.length])
+}
+
+// dropPending says why a response will surface as a command timeout.
+func (fc *FragmentCollector) dropPending(reason string) {
+	if fc.pending == nil {
+		return
+	}
+	if fc.log != nil {
+		fc.log.Debug("Incomplete message dropped", "reason", reason,
+			"received", len(fc.pending.data), "expected", fc.pending.length)
+	}
+	fc.pending = nil
 }
 
 // NewResponseTracker creates a new response tracker
@@ -221,7 +115,17 @@ func (rt *ResponseTracker) UnregisterCommand(commandID byte) {
 	}
 }
 
-// SetPushHandler sets the handler for unsolicited push notifications (0x92/0x93)
+// FailPending ends every wait at once: a dead link will not answer.
+func (rt *ResponseTracker) FailPending() {
+	rt.mu.Lock()
+	defer rt.mu.Unlock()
+	for id, ch := range rt.pendingCommands {
+		close(ch)
+		delete(rt.pendingCommands, id)
+	}
+}
+
+// SetPushHandler sets the handler for unsolicited status pushes
 func (rt *ResponseTracker) SetPushHandler(handler func(string, *TLVMessage)) {
 	rt.mu.Lock()
 	defer rt.mu.Unlock()
@@ -248,7 +152,7 @@ func (rt *ResponseTracker) RouteResponse(macAddress string, msg *TLVMessage) boo
 	}
 
 	// Unsolicited push notifications have no pending command
-	if (msg.CommandID == 0x92 || msg.CommandID == 0x93) && rt.pushHandler != nil {
+	if (msg.CommandID == AsyncStatus || msg.CommandID == AsyncStatusWide) && rt.pushHandler != nil {
 		rt.pushHandler(macAddress, msg)
 		return true
 	}

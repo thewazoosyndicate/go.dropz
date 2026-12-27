@@ -214,6 +214,7 @@ message GetDiscoveredCamerasResponse {
   int64 change_counter = 2; // Server's current change counter
   bool no_changes = 3;     // True if no changes since the client's counter
   bool heartbeat = 4;      // True if this is just a keepalive ping
+  string bluetooth_problem = 5; // Why no camera can be reached, for the user; empty = fine
 }
 
 // Request to get cameras in the pool (managed and paired)

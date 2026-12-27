@@ -14,7 +14,7 @@ type SettingDef struct {
 }
 
 // SettingDefs maps setting ID to its label data.
-var SettingDefs = map[byte]SettingDef{
+var SettingDefs = map[uint16]SettingDef{
 	2: {Name: "Video Resolution", Format: "int8ub", Options: map[int64]string{
 		1:   "4K",
 		4:   "2.7K",
@@ -570,5 +570,20 @@ var SettingDefs = map[byte]SettingDef{
 		32:  "Burst Slo-Mo",
 		36:  "Low Light",
 		100: "Interval",
+	}},
+	256: {Name: "Image Tuning", Format: "int8ub", Options: map[int64]string{
+		0: "Dive",
+		1: "Face",
+		2: "Sport",
+		3: "Balanced",
+	}},
+	257: {Name: "Subject Tracking", Format: "int8ub", Options: map[int64]string{
+		0: "Off",
+		1: "On",
+	}},
+	273: {Name: "Output", Format: "int8ub", Options: map[int64]string{
+		0: "Video",
+		1: "Video + JPG",
+		2: "Video + JPG + RAW",
 	}},
 }

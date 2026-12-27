@@ -137,13 +137,7 @@ func (m *GoProManager) checkSingleCameraStatusByID(cameraID string) {
 		return
 	}
 
-	// HERO13+/MAX2 (Broadcom BCM4381, model ID >= 64) ignore Sleep on the
-	// first BLE connection from idle. Reconnect so Sleep works on the second.
-	// ModelID 0 = unknown (not yet set by full connect) — assume new gen.
-	modelID := cs.Metadata.ModelID
-	needsReconnectToSleep := !syncQueued && (modelID == 0 || modelID >= 64)
-
-	if needsReconnectToSleep {
+	if !syncQueued && ble.SleepNeedsReconnect(cs.Metadata.ModelID) {
 		_ = m.ble.DisconnectQuietly(bleAddress)
 		if err := m.ble.ConnectForStatusCheck(bleAddress); err != nil {
 			// Camera stays awake; next status check will retry the sleep

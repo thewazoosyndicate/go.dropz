@@ -44,7 +44,7 @@ func TestPairingFinishWireFormat(t *testing.T) {
 }
 
 func TestQueryStatusesWireFormat(t *testing.T) {
-	got := tlv.BuildQueryPacket(QueryGetStatus, []byte{
+	got := tlv.BuildQueryPacket(queryGetStatus.narrow, []byte{
 		StatusBatteryPercentage, StatusNumTotalPhotos,
 	})
 	want := []byte{0x20, 0x03, 0x13, 70, 38}

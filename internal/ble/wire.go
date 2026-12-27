@@ -7,25 +7,6 @@ import (
 	"github.com/dropz/dropz/internal/ble/tlv"
 )
 
-// parseTLVPairs parses a byte sequence of [ID][Length][Value...] triplets into a map.
-func parseTLVPairs(data []byte) map[byte][]byte {
-	result := make(map[byte][]byte)
-	offset := 0
-	for offset+2 <= len(data) {
-		id := data[offset]
-		length := int(data[offset+1])
-		offset += 2
-		if offset+length > len(data) {
-			break
-		}
-		value := make([]byte, length)
-		copy(value, data[offset:offset+length])
-		result[id] = value
-		offset += length
-	}
-	return result
-}
-
 // sendMessage sends a TLV message on the given characteristic and waits for a response.
 func (m *Manager) sendMessage(macAddress string, charUUID string, id byte, data []byte, buildPacket func(byte, []byte) []byte) (Response, error) {
 	c := m.getConn(macAddress)

@@ -1,5 +1,5 @@
 <script>
-  import { getServiceRunning, isAnyReconnecting } from '../lib/stores/connection.svelte.js';
+  import { getServiceRunning, isAnyReconnecting, getBluetoothProblem } from '../lib/stores/connection.svelte.js';
   import { getNearbyCount, getManagedDevices, findDeviceById, displayName } from '../lib/stores/devices.svelte.js';
   import { getSyncQueue, getActiveSyncEntry } from '../lib/stores/sync.svelte.js';
   import { toggleTheme, getTheme, setSettingsOpen, openActivity } from '../lib/stores/ui.svelte.js';
@@ -16,7 +16,8 @@
   // exceptions (backend gone, streams reconnecting) earn chrome.
   let problem = $derived(
     !running ? { cls: 'stopped', label: 'Backend stopped' } :
-    reconnecting ? { cls: 'reconnecting', label: 'Reconnecting...' } : null
+    reconnecting ? { cls: 'reconnecting', label: 'Reconnecting...' } :
+    getBluetoothProblem() ? { cls: 'stopped', label: getBluetoothProblem() } : null
   );
 
   let active = $derived(getActiveSyncEntry());

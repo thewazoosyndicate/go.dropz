@@ -2,6 +2,7 @@ const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron');
 const path = require('path');
 const log = require('electron-log/main');
 const fs = require('fs');
+const readline = require('readline');
 const { spawn } = require('child_process');
 
 // GPU workarounds for Linux AppImage compatibility
@@ -122,22 +123,15 @@ function startGoBinary() {
     const startedAt = Date.now();
     log.info(`Go binary process started with PID: ${childProcess.pid}`);
 
-    function processGoOutput(data) {
-      const output = data.toString().trim();
-      if (!output) return;
-      output.split('\n').forEach(line => {
-        const trimmedLine = line.trim();
-        if (!trimmedLine) return;
-
-        const entry = parseGoLogLine(trimmedLine);
+    // By line, not by chunk: a cut "gRPC server started" left the window empty
+    for (const output of [childProcess.stdout, childProcess.stderr]) {
+      readline.createInterface({ input: output }).on('line', (line) => {
+        if (!line.trim()) return;
+        const entry = parseGoLogLine(line.trim());
         checkGrpcReady(entry);
-
         sendToWindow('go-binary-log', entry);
       });
     }
-
-    childProcess.stdout.on('data', processGoOutput);
-    childProcess.stderr.on('data', processGoOutput);
     
     // Only track process lifecycle events
     childProcess.on('close', (code) => {

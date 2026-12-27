@@ -30,31 +30,27 @@ type PacketHeader struct {
 
 // TLVMessage represents a complete reassembled TLV message
 type TLVMessage struct {
-	CommandID byte      // Command/Query/Setting ID
-	Status    byte      // Response status
-	Payload   []byte    // Message payload (after command ID and status)
-	Timestamp time.Time // When the message was completed
+	CommandID byte   // Command/Query/Setting ID
+	Status    byte   // Response status
+	Payload   []byte // Message payload (after command ID and status)
 }
 
-// MessageFragments tracks fragments for a single message being reassembled.
-// Payload accumulates in arrival order: the 4-bit counter wraps after 0xF,
-// so it can only validate sequence, never index storage (a >17 packet
-// message would overwrite earlier packets in a counter-keyed map).
-type MessageFragments struct {
-	commandID      byte
-	expectedLength int       // Total expected message length
-	data           []byte    // Payload bytes in arrival order
-	lastPacketNum  int       // Last continuation counter seen (-1 = none)
-	startTime      time.Time // When first fragment was received
+// pendingMessage accumulates payload in arrival order: the 4-bit counter wraps
+// after 0xF, so it can only validate sequence, never index storage.
+type pendingMessage struct {
+	length    int
+	data      []byte
+	packets   int // continuation packets received
+	startTime time.Time
 }
 
-// FragmentCollector manages message fragment collection and reassembly
+// FragmentCollector reassembles the messages of one characteristic. The camera
+// sends them one after the other there, so a new start ends the previous one.
 type FragmentCollector struct {
-	fragments map[byte]*MessageFragments // commandID -> fragments
-	mu        sync.RWMutex
-	timeout   time.Duration
-	stopCh    chan struct{}
-	log       *slog.Logger // nil = silent; set via SetLogger
+	pending *pendingMessage
+	mu      sync.Mutex
+	timeout time.Duration
+	log     *slog.Logger // nil = silent; set via SetLogger
 }
 
 // ResponseTracker tracks pending command responses

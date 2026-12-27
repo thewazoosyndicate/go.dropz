@@ -59,6 +59,7 @@ type Manager interface {
 	GetConfig() model.Config
 	UpdateSetting(settingName string, value interface{}) (model.Config, error)
 	ResetSetting(settingName string) (model.Config, error)
+	BluetoothProblem() string
 	// Notifications
 	SetNotifier(notifier func())
 }
@@ -301,7 +302,7 @@ func (s *DropzServer) GetDiscoveredCameras(ctx context.Context, req *protocol.Ge
 	for i, cam := range cameras {
 		proto[i] = toProtoDiscoveredCamera(cam)
 	}
-	return &protocol.GetDiscoveredCamerasResponse{Cameras: proto}, nil
+	return &protocol.GetDiscoveredCamerasResponse{Cameras: proto, BluetoothProblem: s.manager.BluetoothProblem()}, nil
 }
 
 // WatchDiscoveredCameras implements the streaming RPC

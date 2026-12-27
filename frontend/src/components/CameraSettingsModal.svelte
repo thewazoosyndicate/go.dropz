@@ -1,6 +1,7 @@
 <script>
   import { getCameraSettingsTarget, closeCameraSettings, addToast, addLog } from '../lib/stores/ui.svelte.js';
   import { fetchCameraSettings, applyCameraSettings } from '../lib/grpc/actions.js';
+  import { formatTimeAgo } from '../lib/format.js';
   import { getAllDevices, displayName } from '../lib/stores/devices.svelte.js';
 
   let target = $derived(getCameraSettingsTarget());
@@ -11,43 +12,64 @@
   let pending = $state({});
   let applying = $state(false);
   let cameraResults = $state([]);
-  let loadedFor = $state(null);
+  let updatedAt = $state(null);
+  let loadedFor;
 
   let dirty = $derived(Object.keys(pending).length > 0);
   // Settings with a single option are informational; the camera offers no choice
   let editable = $derived(settings.filter(s => s.options.length > 1));
-  let readOnly = $derived(settings.filter(s => s.options.length <= 1));
+  let readOnly = $derived(settings.filter(s => s.options.length <= 1 && !isUnnamed(s)));
+
+  // Closing the window or opening it for another camera makes answers stale
+  let generation = 0;
 
   $effect(() => {
-    if (target && loadedFor !== target.referenceCameraId) {
-      loadedFor = target.referenceCameraId;
-      load();
-    }
-    if (!target) {
-      loadedFor = null;
-      settings = [];
-      pending = {};
-      cameraResults = [];
-      loadError = '';
-    }
+    if (target?.referenceCameraId === loadedFor) return;
+    generation++;
+    loadedFor = target?.referenceCameraId;
+    settings = [];
+    pending = {};
+    cameraResults = [];
+    loadError = '';
+    if (target) load();
   });
 
+  // The backend calls a setting it has no name for "Setting 62"
+  function isUnnamed(setting) { return setting.name === `Setting ${setting.id}`; }
+
+  // Shows the last known settings at once and the camera's own when they come
   async function load() {
+    const current = generation;
+    const id = target.referenceCameraId;
     loading = true;
     loadError = '';
-    cameraResults = [];
-    pending = {};
     try {
-      const result = await fetchCameraSettings(target.referenceCameraId, true);
-      settings = result.settings;
+      if (settings.length === 0) {
+        const known = await fetchCameraSettings(id, false).catch(() => null);
+        if (current !== generation) return;
+        if (known) show(known);
+      }
+      const fresh = await fetchCameraSettings(id, true);
+      if (current !== generation) return;
+      show(fresh);
       if (settings.length === 0) loadError = 'Camera returned no settings.';
     } catch (e) {
-      loadError = e.message || 'Failed to read settings';
-      settings = [];
+      if (current === generation) loadError = sentence(e.details || e.message || 'failed to read settings');
     } finally {
-      loading = false;
+      if (current === generation) loading = false;
     }
   }
+
+  function show(result) {
+    settings = result.settings;
+    updatedAt = result.updatedAt;
+    pending = Object.fromEntries(Object.entries(pending).filter(([id, value]) => {
+      const setting = settings.find(s => s.id === Number(id));
+      return setting && setting.value !== value;
+    }));
+  }
+
+  function sentence(text) { return text[0].toUpperCase() + text.slice(1); }
 
   function handleSelect(setting, event) {
     const value = Number(event.target.value);
@@ -62,27 +84,33 @@
   }
 
   async function apply() {
+    const current = generation;
+    const { type, id, name, referenceCameraId } = target;
     applying = true;
     cameraResults = [];
     const changes = Object.entries(pending).map(([id, value]) => ({ id: Number(id), value }));
     try {
       const results = await applyCameraSettings({
-        cameraId: target.type === 'camera' ? target.id : '',
-        groupId: target.type === 'group' ? target.id : '',
+        cameraId: type === 'camera' ? id : '',
+        groupId: type === 'group' ? id : '',
         changes,
       });
-      cameraResults = results;
       const failures = results.filter(r => r.error || r.results.some(x => x.error));
       if (failures.length === 0) {
         addToast('Settings applied', 'success');
-        addLog(`Settings applied to ${target.name}`, 'success');
-        pending = {};
-        if (target.type === 'camera') await load();
+        addLog(`Settings applied to ${name}`, 'success');
       } else {
         addToast('Some settings were not applied', 'warning');
       }
+      if (current !== generation) return;
+      cameraResults = results;
+      // Kept selected, to apply again to the cameras that missed it
+      if (type === 'group' && failures.length > 0) return;
+      // Applying read the camera again, so what is stored is current
+      const stored = await fetchCameraSettings(referenceCameraId, false);
+      if (current === generation) show(stored);
     } catch (e) {
-      addToast('Failed to apply settings', 'error');
+      addToast(sentence(e.details || 'failed to apply settings'), 'error');
       addLog(`Apply settings failed: ${e.message}`, 'error');
     } finally {
       applying = false;
@@ -123,13 +151,20 @@
         {/if}
 
         {#if loading}
-          <div class="state-line"><i class="fas fa-spinner fa-spin"></i> Reading from camera over Bluetooth...</div>
+          <div class="state-line">
+            <i class="fas fa-spinner fa-spin"></i>
+            {settings.length > 0 ? 'Checking for changes on the camera...' : 'Reading from camera over Bluetooth...'}
+          </div>
         {:else if loadError}
           <div class="state-line error">
             <i class="fas fa-exclamation-triangle"></i> {loadError}
             <button class="btn btn-outline" onclick={load}>Retry</button>
           </div>
-        {:else}
+        {/if}
+        {#if settings.length > 0}
+          {#if loadError && formatTimeAgo(updatedAt)}
+            <p class="hint">Showing what the camera reported {formatTimeAgo(updatedAt)}.</p>
+          {/if}
           {#each editable as setting (setting.id)}
             <div class={['setting-row', { changed: setting.id in pending }]}>
               <label for="cs-{setting.id}">{setting.name}</label>
@@ -147,7 +182,7 @@
 
           {#if readOnly.length > 0}
             <details class="readonly-block">
-              <summary>{readOnly.length} settings without selectable options</summary>
+              <summary>{readOnly.length} {readOnly.length === 1 ? 'setting' : 'settings'} with nothing to choose right now</summary>
               {#each readOnly as setting (setting.id)}
                 <div class="setting-row readonly">
                   <span>{setting.name}</span>
@@ -186,7 +221,7 @@
         <button class="btn btn-outline" onclick={load} disabled={loading || applying}>
           <i class="fas fa-rotate"></i> Refresh
         </button>
-        <button class="btn btn-primary" onclick={apply} disabled={!dirty || applying || loading}>
+        <button class="btn btn-primary" onclick={apply} disabled={!dirty || applying}>
           {#if applying}<i class="fas fa-spinner fa-spin"></i> Applying...{:else}Apply{/if}
         </button>
       </div>

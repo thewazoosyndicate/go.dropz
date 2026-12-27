@@ -336,7 +336,6 @@ type TrimResult struct {
 // Config represents the system-wide configuration settings
 type Config struct {
 	SyncEnabled                bool   `json:"sync_enabled"`
-	ScanIntervalSeconds        int32  `json:"scan_interval_seconds"`
 	ConnectTimeoutSeconds      int32  `json:"connect_timeout_seconds"`
 	DaysThreshold              int32  `json:"days_threshold"`
 	DestinationFolder          string `json:"destination_folder"`
@@ -360,7 +359,6 @@ func DefaultConfig() Config {
 	}
 	return Config{
 		SyncEnabled:                true,
-		ScanIntervalSeconds:        30,
 		ConnectTimeoutSeconds:      120,
 		DaysThreshold:              1,
 		DestinationFolder:          filepath.Join(homeDir, "Videos", "dropz"),

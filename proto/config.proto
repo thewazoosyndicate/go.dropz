@@ -12,7 +12,7 @@ message Config {
   reserved 1;
   reserved "pair_mode_enabled";
   bool sync_enabled = 2;       // When true, system automatically syncs content from cameras
-  int32 scan_interval_seconds = 3;
+  reserved 3; // was scan_interval_seconds
   int32 connect_timeout_seconds = 4;
   
   // Sync behavior settings

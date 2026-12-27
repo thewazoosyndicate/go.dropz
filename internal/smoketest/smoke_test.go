@@ -144,7 +144,7 @@ func TestBinarySmoke(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetConfig: %v; logs:\n%s", err, drain(lines))
 	}
-	if resp.GetConfig() == nil || resp.GetConfig().GetScanIntervalSeconds() <= 0 {
+	if resp.GetConfig() == nil || resp.GetConfig().GetConnectTimeoutSeconds() <= 0 {
 		t.Fatalf("GetConfig returned implausible config: %+v", resp.GetConfig())
 	}
 

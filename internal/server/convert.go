@@ -269,7 +269,6 @@ func toProtoSettingApplyResults(results []model.SettingApplyResult) []*protocol.
 func toProtoConfig(c model.Config) *protocol.Config {
 	return &protocol.Config{
 		SyncEnabled:                c.SyncEnabled,
-		ScanIntervalSeconds:        c.ScanIntervalSeconds,
 		ConnectTimeoutSeconds:      c.ConnectTimeoutSeconds,
 		DaysThreshold:              c.DaysThreshold,
 		DestinationFolder:          c.DestinationFolder,

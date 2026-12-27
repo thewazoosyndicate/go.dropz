@@ -1,6 +1,6 @@
 <script>
   import { getSettingsOpen, setSettingsOpen } from '../lib/stores/ui.svelte.js';
-  import { getAppConfig } from '../lib/stores/config.svelte.js';
+  import { getAppConfig, updateConfigField } from '../lib/stores/config.svelte.js';
   import { updateSetting, resetAllSettings } from '../lib/grpc/actions.js';
   import Toggle from './ui/Toggle.svelte';
   import Button from './ui/Button.svelte';
@@ -45,7 +45,12 @@
     return value;
   }
 
-  function handleSlider(event, setting) {
+  // Shown while dragging, saved once on release
+  function dragSlider(event, setting) {
+    updateConfigField(setting, sliderToValue(event.target.value, setting));
+  }
+
+  function saveSlider(event, setting) {
     updateSetting(setting, sliderToValue(event.target.value, setting));
   }
 
@@ -115,7 +120,8 @@
               <input type="range" min="0" max="{STATUS_CHECK_STOPS.length - 1}" step="1"
                      aria-label="Check interval"
                      value={valueToSlider(config.statusCheckIntervalSeconds, 'status_check_interval_seconds')}
-                     oninput={(e) => handleSlider(e, 'status_check_interval_seconds')} />
+                     oninput={(e) => dragSlider(e, 'status_check_interval_seconds')}
+                       onchange={(e) => saveSlider(e, 'status_check_interval_seconds')} />
             </div>
 
             <div class="setting-item slider-row">
@@ -126,7 +132,8 @@
               <input type="range" min="0" max="{MEDIA_AGE_STOPS.length - 1}" step="1"
                      aria-label="Media age"
                      value={valueToSlider(config.daysThreshold, 'days_threshold')}
-                     oninput={(e) => handleSlider(e, 'days_threshold')} />
+                     oninput={(e) => dragSlider(e, 'days_threshold')}
+                       onchange={(e) => saveSlider(e, 'days_threshold')} />
             </div>
           </div>
 
@@ -167,22 +174,13 @@
 
               <div class="setting-item slider-row">
                 <div class="setting-label-row">
-                  <span>Bluetooth scan interval</span>
-                  <span class="setting-value">{config.scanIntervalSeconds} s</span>
-                </div>
-                <input type="range" min="5" max="120" step="5" aria-label="Scan interval"
-                       value={config.scanIntervalSeconds}
-                       oninput={(e) => handleSlider(e, 'scan_interval_seconds')} />
-              </div>
-
-              <div class="setting-item slider-row">
-                <div class="setting-label-row">
                   <span>Wi-Fi connect timeout</span>
                   <span class="setting-value">{config.connectTimeoutSeconds} s</span>
                 </div>
-                <input type="range" min="5" max="60" step="5" aria-label="Connect timeout"
+                <input type="range" min="30" max="180" step="10" aria-label="Connect timeout"
                        value={config.connectTimeoutSeconds}
-                       oninput={(e) => handleSlider(e, 'connect_timeout_seconds')} />
+                       oninput={(e) => dragSlider(e, 'connect_timeout_seconds')}
+                       onchange={(e) => saveSlider(e, 'connect_timeout_seconds')} />
               </div>
 
               <div class="setting-item slider-row">
@@ -192,7 +190,8 @@
                 </div>
                 <input type="range" min="30" max="300" step="15" aria-label="Inactivity timeout"
                        value={config.inactivityTimeoutSeconds}
-                       oninput={(e) => handleSlider(e, 'inactivity_timeout_seconds')} />
+                       oninput={(e) => dragSlider(e, 'inactivity_timeout_seconds')}
+                       onchange={(e) => saveSlider(e, 'inactivity_timeout_seconds')} />
               </div>
             {/if}
           </div>

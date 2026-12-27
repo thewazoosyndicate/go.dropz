@@ -87,16 +87,6 @@ func ExtractPayload(data []byte, header *PacketHeader) ([]byte, error) {
 	return data[header.HeaderSize:], nil
 }
 
-// ValidatePacketSequence checks if a continuation packet has the expected counter
-func ValidatePacketSequence(expected, received int) error {
-	// Packet counter wraps from 0xF to 0x0
-	nextExpected := (expected + 1) & 0x0F
-	if received != nextExpected {
-		return fmt.Errorf("packet sequence error: expected %d, got %d", nextExpected, received)
-	}
-	return nil
-}
-
 // ParseTLVResponse parses a complete TLV message into command ID, status, and payload
 func ParseTLVResponse(data []byte) (*TLVMessage, error) {
 	if len(data) < 2 {

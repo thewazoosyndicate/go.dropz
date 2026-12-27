@@ -167,7 +167,6 @@ proto.dropz.Config.prototype.toObject = function(opt_includeInstance) {
 proto.dropz.Config.toObject = function(includeInstance, msg) {
   var f, obj = {
     syncEnabled: jspb.Message.getBooleanFieldWithDefault(msg, 2, false),
-    scanIntervalSeconds: jspb.Message.getFieldWithDefault(msg, 3, 0),
     connectTimeoutSeconds: jspb.Message.getFieldWithDefault(msg, 4, 0),
     daysThreshold: jspb.Message.getFieldWithDefault(msg, 5, 0),
     destinationFolder: jspb.Message.getFieldWithDefault(msg, 6, ""),
@@ -217,10 +216,6 @@ proto.dropz.Config.deserializeBinaryFromReader = function(msg, reader) {
     case 2:
       var value = /** @type {boolean} */ (reader.readBool());
       msg.setSyncEnabled(value);
-      break;
-    case 3:
-      var value = /** @type {number} */ (reader.readInt32());
-      msg.setScanIntervalSeconds(value);
       break;
     case 4:
       var value = /** @type {number} */ (reader.readInt32());
@@ -296,13 +291,6 @@ proto.dropz.Config.serializeBinaryToWriter = function(message, writer) {
   if (f) {
     writer.writeBool(
       2,
-      f
-    );
-  }
-  f = message.getScanIntervalSeconds();
-  if (f !== 0) {
-    writer.writeInt32(
-      3,
       f
     );
   }
@@ -395,24 +383,6 @@ proto.dropz.Config.prototype.getSyncEnabled = function() {
  */
 proto.dropz.Config.prototype.setSyncEnabled = function(value) {
   return jspb.Message.setProto3BooleanField(this, 2, value);
-};
-
-
-/**
- * optional int32 scan_interval_seconds = 3;
- * @return {number}
- */
-proto.dropz.Config.prototype.getScanIntervalSeconds = function() {
-  return /** @type {number} */ (jspb.Message.getFieldWithDefault(this, 3, 0));
-};
-
-
-/**
- * @param {number} value
- * @return {!proto.dropz.Config} returns this
- */
-proto.dropz.Config.prototype.setScanIntervalSeconds = function(value) {
-  return jspb.Message.setProto3IntField(this, 3, value);
 };
 
 

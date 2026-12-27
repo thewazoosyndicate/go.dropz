@@ -18,7 +18,7 @@ const (
 	HeaderExtended13 = 0x20 // 01: Extended (13-bit length) - RECOMMENDED
 	HeaderExtended16 = 0x40 // 10: Extended (16-bit length) - RECEIVE ONLY
 
-	// Fragment collection
-	DefaultTimeout  = 10 * 1000 // 10 seconds in milliseconds
-	CleanupInterval = 30 * 1000 // 30 seconds cleanup interval
+	// Unsolicited status pushes, 1-byte and 2-byte ID forms
+	AsyncStatus     = 0x93
+	AsyncStatusWide = 0x96
 )

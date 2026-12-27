@@ -4,7 +4,6 @@ import (
 	"time"
 
 	"github.com/dropz/dropz/internal/ble"
-	"github.com/dropz/dropz/internal/manager/discovery"
 	"github.com/dropz/dropz/internal/wifi"
 )
 
@@ -25,7 +24,12 @@ func (m *GoProManager) Start() error {
 	}
 
 	m.wg.Add(3)
-	go m.startBackgroundScanner()
+	go func() {
+		defer m.wg.Done()
+		m.ble.Scan(m.ctx, func(device ble.Device) {
+			m.discoveryProcessor.ProcessDiscoveredDeviceLive(device, m.notify)
+		})
+	}()
 	go m.deviceManager()
 	go m.statusCheckWorker()
 
@@ -100,6 +104,9 @@ func (m *GoProManager) deviceManager() {
 		case <-m.syncCoordinator.Wakeups():
 			m.syncCoordinator.ProcessSyncQueue()
 		case <-unreachableTicker.C:
+			if !m.ble.CanJudgeAbsence() {
+				continue
+			}
 			config := m.db.GetConfig()
 			timeout := time.Duration(config.InactivityTimeoutSeconds) * time.Second
 			m.discoveryProcessor.MarkUnreachableDevicesBackground(timeout, m.notify)
@@ -120,21 +127,4 @@ func (m *GoProManager) statusCheckWorker() {
 			m.checkSingleCameraStatusByID(cameraID)
 		}
 	}
-}
-
-// startBackgroundScanner starts the background scanner
-func (m *GoProManager) startBackgroundScanner() {
-	defer m.wg.Done()
-	if !m.ble.Available() {
-		// Already warned once at construction; this is just the consequence
-		m.log.Debug("Background scanner disabled, bluetooth unavailable")
-		return
-	}
-	scanner := discovery.NewScanner(m.ble, m.log, func() time.Duration {
-		// A store from before validation can hold 0, which panics a ticker
-		return max(time.Duration(m.db.GetConfig().ScanIntervalSeconds), 5) * time.Second
-	})
-	scanner.StartBackgroundScanner(m.ctx, func(device ble.Device) {
-		m.discoveryProcessor.ProcessDiscoveredDeviceLive(device, m.notify)
-	})
 }

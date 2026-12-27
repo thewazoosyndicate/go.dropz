@@ -2,10 +2,10 @@
 import { getClient, proto } from './client.js';
 import { setPool } from '../stores/devices.svelte.js';
 import { setSyncQueue } from '../stores/sync.svelte.js';
-import { getConnectionState, setStreamStatus, getServiceRunning } from '../stores/connection.svelte.js';
+import { setStreamStatus, setBluetoothProblem } from '../stores/connection.svelte.js';
 import { loadSyncHistory, phaseName, processSyncFile, processPhaseTiming } from './history.js';
 
-let activeStreams = {};
+let streams = {};
 
 function processCamera(camera) {
   try {
@@ -83,86 +83,71 @@ export function processSyncQueueEntry(entry) {
   }
 }
 
-function calculateBackoffDelay() {
-  const conn = getConnectionState();
-  const delay = conn.baseDelay * Math.pow(2, conn.retryCount);
-  conn.retryCount = Math.min(conn.retryCount + 1, conn.maxRetries);
-  return Math.min(delay, 30000);
-}
+function startStream(key, RequestClass, watchMethod, onData) {
+  const stream = { call: null, timer: null, retries: 0 };
+  streams[key] = stream;
 
-function startStream(streamKey, RequestClass, watchMethod, onData) {
-  try {
-    const client = getClient();
-    const request = new RequestClass();
-    request.setChangeCounter(0);
+  function connect() {
+    // gRPC reports one failure as both an error and an end
+    let ended = false;
+    const retry = (reason) => {
+      if (ended || streams[key] !== stream) return;
+      ended = true;
+      if (reason) console.error(`${key} stream error:`, reason.message);
+      setStreamStatus(key, 'reconnecting');
+      stream.timer = setTimeout(connect, Math.min(1000 * 2 ** stream.retries++, 30000));
+    };
 
-    const call = client[watchMethod](request);
-    activeStreams[streamKey] = { call, intentionalCancel: false };
-
-    call.on('data', (response) => {
-      setStreamStatus(streamKey, 'connected');
+    try {
+      const request = new RequestClass();
+      request.setChangeCounter(0);
+      stream.call = getClient()[watchMethod](request);
+    } catch (error) {
+      retry(error);
+      return;
+    }
+    stream.call.on('data', (response) => {
+      if (streams[key] !== stream) return;
+      stream.retries = 0;
+      setStreamStatus(key, 'connected');
       if (response.getHeartbeat() || response.getNoChanges()) return;
       onData(response);
     });
-
-    call.on('error', (error) => {
-      setStreamStatus(streamKey, 'reconnecting');
-      console.error(`${streamKey} stream error:`, error.message);
-      if (activeStreams[streamKey]?.intentionalCancel) return;
-      setTimeout(() => {
-        if (getServiceRunning()) startStream(streamKey, RequestClass, watchMethod, onData);
-      }, calculateBackoffDelay());
-    });
-
-    call.on('end', () => {
-      setStreamStatus(streamKey, 'reconnecting');
-      if (!activeStreams[streamKey]?.intentionalCancel && getServiceRunning()) {
-        setTimeout(() => startStream(streamKey, RequestClass, watchMethod, onData), calculateBackoffDelay());
-      }
-    });
-  } catch (error) {
-    console.error(`Failed to start ${streamKey} stream:`, error);
+    stream.call.on('error', retry);
+    stream.call.on('end', () => retry());
   }
+  connect();
 }
 
 export function startDeviceStreaming() {
-  const conn = getConnectionState();
-  if (conn.isConnecting) return;
-  conn.isConnecting = true;
+  cancelAllStreams();
 
-  try {
-    startStream('discoveredCameras', proto.GetDiscoveredCamerasRequest, 'watchDiscoveredCameras', (response) => {
-      setPool(false, response.getCamerasList().map(processCamera).filter(Boolean));
-    });
+  startStream('discoveredCameras', proto.GetDiscoveredCamerasRequest, 'watchDiscoveredCameras', (response) => {
+    setBluetoothProblem(response.getBluetoothProblem());
+    setPool(false, response.getCamerasList().map(processCamera).filter(Boolean));
+  });
 
-    startStream('managedCameras', proto.GetManagedCamerasRequest, 'watchManagedCameras', (response) => {
-      setPool(true, response.getCamerasList().map(processCamera).filter(Boolean));
-    });
+  startStream('managedCameras', proto.GetManagedCamerasRequest, 'watchManagedCameras', (response) => {
+    setPool(true, response.getCamerasList().map(processCamera).filter(Boolean));
+  });
 
-    startStream('syncQueue', proto.GetSyncQueueRequest, 'watchSyncQueue', (response) => {
-      const entries = response.getQueueList().map(entry => processSyncQueueEntry(entry)).filter(Boolean);
-      // An entry leaving the queue means a session was just recorded
-      if (setSyncQueue(entries)) loadSyncHistory();
-    });
-    loadSyncHistory();
-
-    conn.retryCount = 0;
-    conn.isConnecting = false;
-  } catch (error) {
-    console.error('Error starting device streams:', error);
-    conn.isConnecting = false;
-  }
+  startStream('syncQueue', proto.GetSyncQueueRequest, 'watchSyncQueue', (response) => {
+    const entries = response.getQueueList().map(entry => processSyncQueueEntry(entry)).filter(Boolean);
+    // An entry leaving the queue means a session was just recorded
+    if (setSyncQueue(entries)) loadSyncHistory();
+  });
+  loadSyncHistory();
 }
 
 export function cancelAllStreams() {
-  for (const key of Object.keys(activeStreams)) {
-    if (activeStreams[key]) {
-      activeStreams[key].intentionalCancel = true;
-      try { activeStreams[key].call.cancel(); } catch (_) {}
-    }
+  const running = streams;
+  // First, so that the cancelled calls' own errors do not reconnect
+  streams = {};
+  for (const [key, stream] of Object.entries(running)) {
+    clearTimeout(stream.timer);
+    try { stream.call?.cancel(); } catch (_) {}
     setStreamStatus(key, 'disconnected');
   }
-  activeStreams = {};
 }
 
 // Re-export for use in actions

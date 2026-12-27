@@ -25,14 +25,16 @@ const (
 
 // Operation timeouts
 const (
-	teardownTimeout   = 30 * time.Second // BLE/WiFi cleanup after cancel or failure
-	keepAliveInterval = 3 * time.Second
-	apiReadyAttempts  = 10
-	apiReadyDelay     = 2 * time.Second
-	mediaListAttempts = 3
-	idleWaitTimeout   = 2 * time.Minute // max wait for busy/encoding to clear
-	idleWaitPoll      = 5 * time.Second
-	apReadyTimeout    = 10 * time.Second // max wait for AP Mode (status 69)
+	// Joining a camera's network regularly takes 10 to 20s
+	minWiFiTimeoutSeconds = 30
+	teardownTimeout       = 30 * time.Second // BLE/WiFi cleanup after cancel or failure
+	keepAliveInterval     = 3 * time.Second
+	apiReadyAttempts      = 10
+	apiReadyDelay         = 2 * time.Second
+	mediaListAttempts     = 3
+	idleWaitTimeout       = 2 * time.Minute // max wait for busy/encoding to clear
+	idleWaitPoll          = 5 * time.Second
+	apReadyTimeout        = 10 * time.Second // max wait for AP Mode (status 69)
 )
 
 // bleClient is the slice of ble.Manager the sync flow uses; an interface so
@@ -424,7 +426,10 @@ func (c *Coordinator) stepConnectBLE(r *syncRun) error {
 	if err := c.bleOperation(r.task.Ctx, func() error {
 		return c.ble.Connect(r.bleAddress)
 	}); err != nil {
-		if errors.Is(err, ble.ErrConnectStalled) {
+		if errors.Is(err, ble.ErrBluetoothUnavailable) {
+			return stepError{"Bluetooth is off on this computer", err}
+		}
+		if errors.Is(err, ble.ErrNoAnswer) {
 			return stepError{"No answer over Bluetooth. Is the camera on and nearby?", err}
 		}
 		return err
@@ -615,7 +620,7 @@ func (c *Coordinator) stepWaitAP(r *syncRun) error {
 func (c *Coordinator) stepConnectWiFi(r *syncRun) error {
 	r.wifi = c.wifiFactory()
 
-	wifiCtx, cancel := context.WithTimeout(r.task.Ctx, time.Duration(r.config.ConnectTimeoutSeconds)*time.Second)
+	wifiCtx, cancel := context.WithTimeout(r.task.Ctx, time.Duration(max(r.config.ConnectTimeoutSeconds, minWiFiTimeoutSeconds))*time.Second)
 	defer cancel()
 
 	if err := r.wifi.Connect(wifiCtx, r.camera.Camera.WiFiSSID, r.camera.Camera.WiFiPassword); err != nil {

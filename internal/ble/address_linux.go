@@ -15,10 +15,3 @@ func parseAddress(addr string) (bluetooth.Address, error) {
 	}
 	return bluetooth.Address{MACAddress: bluetooth.MACAddress{MAC: mac}}, nil
 }
-
-func validateAddress(addr string) error {
-	if len(addr) != 17 {
-		return fmt.Errorf("invalid MAC address length")
-	}
-	return nil
-}

@@ -5,16 +5,42 @@ import (
 	"testing"
 )
 
-func TestParseTLVMultiKeepsDuplicates(t *testing.T) {
-	// Capability response shape: setting 2 offered with options 9, 12; setting 3 with 0.
-	data := []byte{2, 1, 9, 2, 1, 12, 3, 1, 0}
-	got := parseTLVMulti(data)
-	want := map[byte][][]byte{
-		2: {{9}, {12}},
-		3: {{0}},
+func TestParseTLV(t *testing.T) {
+	// One triplet per option in a capability answer: repeats and order matter
+	narrow := []byte{2, 1, 9, 2, 1, 12, 3, 1, 0, 4, 9, 1}
+	want := []tlvEntry{{2, []byte{9}}, {2, []byte{12}}, {3, []byte{0}}}
+	if got := parseTLV(narrow, false); !reflect.DeepEqual(got, want) {
+		t.Errorf("narrow = %v, want %v without the cut-off entry", got, want)
 	}
-	if !reflect.DeepEqual(got, want) {
-		t.Errorf("parseTLVMulti = %v, want %v", got, want)
+	wide := []byte{0, 2, 1, 9, 1, 0, 1, 7}
+	want = []tlvEntry{{2, []byte{9}}, {256, []byte{7}}}
+	if got := parseTLV(wide, true); !reflect.DeepEqual(got, want) {
+		t.Errorf("wide = %v, want %v", got, want)
+	}
+}
+
+func TestEncodeIDs(t *testing.T) {
+	ids := []uint16{2, 256}
+	if got := encodeIDs(ids, false); !reflect.DeepEqual(got, []byte{2}) {
+		t.Errorf("narrow = %v, want IDs that fit only", got)
+	}
+	if got := encodeIDs(ids, true); !reflect.DeepEqual(got, []byte{0, 2, 1, 0}) {
+		t.Errorf("wide = %v", got)
+	}
+}
+
+func TestWideSettingStatus(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		resp Response
+		want byte
+	}{
+		{"status only", Response{Status: 2}, 2},
+		{"id then status", Response{Status: 1, Data: []byte{0, 2}}, 2},
+	} {
+		if got := wideSettingStatus(256, tc.resp); got != tc.want {
+			t.Errorf("%s: got %d, want %d", tc.name, got, tc.want)
+		}
 	}
 }
 

@@ -1663,13 +1663,14 @@ func (x *GetDiscoveredCamerasRequest) GetChangeCounter() int64 {
 
 // Response with all discovered cameras
 type GetDiscoveredCamerasResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Cameras       []*DiscoveredCamera    `protobuf:"bytes,1,rep,name=cameras,proto3" json:"cameras,omitempty"`
-	ChangeCounter int64                  `protobuf:"varint,2,opt,name=change_counter,json=changeCounter,proto3" json:"change_counter,omitempty"` // Server's current change counter
-	NoChanges     bool                   `protobuf:"varint,3,opt,name=no_changes,json=noChanges,proto3" json:"no_changes,omitempty"`             // True if no changes since the client's counter
-	Heartbeat     bool                   `protobuf:"varint,4,opt,name=heartbeat,proto3" json:"heartbeat,omitempty"`                              // True if this is just a keepalive ping
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	Cameras          []*DiscoveredCamera    `protobuf:"bytes,1,rep,name=cameras,proto3" json:"cameras,omitempty"`
+	ChangeCounter    int64                  `protobuf:"varint,2,opt,name=change_counter,json=changeCounter,proto3" json:"change_counter,omitempty"`         // Server's current change counter
+	NoChanges        bool                   `protobuf:"varint,3,opt,name=no_changes,json=noChanges,proto3" json:"no_changes,omitempty"`                     // True if no changes since the client's counter
+	Heartbeat        bool                   `protobuf:"varint,4,opt,name=heartbeat,proto3" json:"heartbeat,omitempty"`                                      // True if this is just a keepalive ping
+	BluetoothProblem string                 `protobuf:"bytes,5,opt,name=bluetooth_problem,json=bluetoothProblem,proto3" json:"bluetooth_problem,omitempty"` // Why no camera can be reached, for the user; empty = fine
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *GetDiscoveredCamerasResponse) Reset() {
@@ -1728,6 +1729,13 @@ func (x *GetDiscoveredCamerasResponse) GetHeartbeat() bool {
 		return x.Heartbeat
 	}
 	return false
+}
+
+func (x *GetDiscoveredCamerasResponse) GetBluetoothProblem() string {
+	if x != nil {
+		return x.BluetoothProblem
+	}
+	return ""
 }
 
 // Request to get cameras in the pool (managed and paired)
@@ -4035,13 +4043,14 @@ const file_gopro_proto_rawDesc = "" +
 	"\x06paused\x18\x02 \x01(\bR\x06paused\x12\x1c\n" +
 	"\texclusive\x18\x03 \x01(\bR\texclusive\"D\n" +
 	"\x1bGetDiscoveredCamerasRequest\x12%\n" +
-	"\x0echange_counter\x18\x01 \x01(\x03R\rchangeCounter\"\xb5\x01\n" +
+	"\x0echange_counter\x18\x01 \x01(\x03R\rchangeCounter\"\xe2\x01\n" +
 	"\x1cGetDiscoveredCamerasResponse\x121\n" +
 	"\acameras\x18\x01 \x03(\v2\x17.dropz.DiscoveredCameraR\acameras\x12%\n" +
 	"\x0echange_counter\x18\x02 \x01(\x03R\rchangeCounter\x12\x1d\n" +
 	"\n" +
 	"no_changes\x18\x03 \x01(\bR\tnoChanges\x12\x1c\n" +
-	"\theartbeat\x18\x04 \x01(\bR\theartbeat\"A\n" +
+	"\theartbeat\x18\x04 \x01(\bR\theartbeat\x12+\n" +
+	"\x11bluetooth_problem\x18\x05 \x01(\tR\x10bluetoothProblem\"A\n" +
 	"\x18GetManagedCamerasRequest\x12%\n" +
 	"\x0echange_counter\x18\x01 \x01(\x03R\rchangeCounter\"\xaf\x01\n" +
 	"\x19GetManagedCamerasResponse\x12.\n" +

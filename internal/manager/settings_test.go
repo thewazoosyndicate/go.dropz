@@ -1,12 +1,16 @@
 package manager
 
 import (
+	"errors"
+	"fmt"
 	"testing"
+
+	"github.com/dropz/dropz/internal/ble"
 )
 
 func TestBuildSettingsSnapshot(t *testing.T) {
-	values := map[byte]int64{2: 9, 3: 0, 250: 7}
-	caps := map[byte][]int64{2: {12, 9, 1}, 3: {0}}
+	values := map[uint16]int64{2: 9, 3: 0, 250: 7}
+	caps := map[uint16][]int64{2: {12, 9, 1}, 3: {0}}
 
 	settings := buildSettingsSnapshot(values, caps)
 
@@ -35,5 +39,37 @@ func TestBuildSettingsSnapshot(t *testing.T) {
 	}
 	if len(unknown.Options) != 0 {
 		t.Errorf("unknown setting should have no options: %+v", unknown)
+	}
+}
+
+func TestWriteSettingsRetriesOnceDependenciesChanged(t *testing.T) {
+	applied := map[uint16]int64{}
+	results, err := writeSettings(map[int32]int64{2: 9, 3: 1, 200: 5}, func(id uint16, value int64) error {
+		// 2 needs 3 first; 200 is never accepted
+		if (id == 2 && applied[3] == 0) || id == 200 {
+			return fmt.Errorf("%w: test", ble.ErrSettingRejected)
+		}
+		applied[id] = value
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if applied[2] != 9 || applied[3] != 1 {
+		t.Errorf("applied = %v", applied)
+	}
+	if results[0].Error != "" || results[1].Error != "" || results[2].Error == "" {
+		t.Errorf("results = %+v", results)
+	}
+}
+
+func TestWriteSettingsStopsOnDeadLink(t *testing.T) {
+	calls := 0
+	_, err := writeSettings(map[int32]int64{2: 9, 3: 1}, func(uint16, int64) error {
+		calls++
+		return errors.New("timeout")
+	})
+	if err == nil || calls != 1 {
+		t.Errorf("err = %v after %d writes, want an error after 1", err, calls)
 	}
 }

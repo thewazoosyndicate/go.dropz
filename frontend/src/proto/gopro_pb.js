@@ -6715,7 +6715,8 @@ proto.dropz.GetDiscoveredCamerasResponse.toObject = function(includeInstance, ms
     proto.dropz.DiscoveredCamera.toObject, includeInstance),
     changeCounter: jspb.Message.getFieldWithDefault(msg, 2, 0),
     noChanges: jspb.Message.getBooleanFieldWithDefault(msg, 3, false),
-    heartbeat: jspb.Message.getBooleanFieldWithDefault(msg, 4, false)
+    heartbeat: jspb.Message.getBooleanFieldWithDefault(msg, 4, false),
+    bluetoothProblem: jspb.Message.getFieldWithDefault(msg, 5, "")
   };
 
   if (includeInstance) {
@@ -6768,6 +6769,10 @@ proto.dropz.GetDiscoveredCamerasResponse.deserializeBinaryFromReader = function(
     case 4:
       var value = /** @type {boolean} */ (reader.readBool());
       msg.setHeartbeat(value);
+      break;
+    case 5:
+      var value = /** @type {string} */ (reader.readString());
+      msg.setBluetoothProblem(value);
       break;
     default:
       reader.skipField();
@@ -6824,6 +6829,13 @@ proto.dropz.GetDiscoveredCamerasResponse.serializeBinaryToWriter = function(mess
   if (f) {
     writer.writeBool(
       4,
+      f
+    );
+  }
+  f = message.getBluetoothProblem();
+  if (f.length > 0) {
+    writer.writeString(
+      5,
       f
     );
   }
@@ -6919,6 +6931,24 @@ proto.dropz.GetDiscoveredCamerasResponse.prototype.getHeartbeat = function() {
  */
 proto.dropz.GetDiscoveredCamerasResponse.prototype.setHeartbeat = function(value) {
   return jspb.Message.setProto3BooleanField(this, 4, value);
+};
+
+
+/**
+ * optional string bluetooth_problem = 5;
+ * @return {string}
+ */
+proto.dropz.GetDiscoveredCamerasResponse.prototype.getBluetoothProblem = function() {
+  return /** @type {string} */ (jspb.Message.getFieldWithDefault(this, 5, ""));
+};
+
+
+/**
+ * @param {string} value
+ * @return {!proto.dropz.GetDiscoveredCamerasResponse} returns this
+ */
+proto.dropz.GetDiscoveredCamerasResponse.prototype.setBluetoothProblem = function(value) {
+  return jspb.Message.setProto3StringField(this, 5, value);
 };
 
 

@@ -21,7 +21,6 @@ export function updateConfigField(key, value) {
   if (!appConfig) return;
   const mapping = {
     'sync_enabled': 'syncEnabled',
-    'scan_interval_seconds': 'scanIntervalSeconds',
     'connect_timeout_seconds': 'connectTimeoutSeconds',
     'days_threshold': 'daysThreshold',
     'destination_folder': 'destinationFolder',

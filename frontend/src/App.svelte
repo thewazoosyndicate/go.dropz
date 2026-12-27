@@ -13,9 +13,6 @@
 
   const { ipcRenderer } = window.require('electron');
 
-  let grpcReadyResolve;
-  let grpcReady = new Promise(resolve => { grpcReadyResolve = resolve; });
-
   loadThemePreference();
 
   // IPC listeners
@@ -23,7 +20,10 @@
     setServiceRunning(data.running);
     if (data.running) {
       addLog('Service started', 'info');
-      grpcReadyResolve();
+      // Every time, not only the first: a restarted backend has no streams
+      startDeviceStreaming();
+      loadConfig();
+      loadGroups();
     } else {
       cancelAllStreams();
       addLog(data.exitCode === 0 ? 'Service stopped' : `Service stopped (exit ${data.exitCode})`, data.exitCode === 0 ? 'info' : 'error');
@@ -43,14 +43,6 @@
       .join(' ');
     const prefix = entry.component ? `[${entry.component}] ` : '';
     addLog(`${prefix}${entry.msg}${attrs ? ' ' + attrs : ''}`, style, 'go');
-  });
-
-  // Start streaming when gRPC is ready
-  grpcReady.then(() => {
-    startDeviceStreaming();
-    loadConfig();
-    // Groups shape the Cameras tab, so they load with the streams
-    loadGroups();
   });
 
   // Cleanup on window close

@@ -7,6 +7,8 @@ import (
 	"log/slog"
 	"testing"
 	"time"
+
+	"tinygo.org/x/bluetooth"
 )
 
 // Without an adapter the manager must fail soft: sentinel errors, no panics.
@@ -17,16 +19,7 @@ func TestDegradedManagerWithoutAdapter(t *testing.T) {
 		t.Error("Available() = true with nil adapter")
 	}
 
-	err := m.StartScanningWithCallback(context.Background(), nil)
-	if !errors.Is(err, ErrBluetoothUnavailable) {
-		t.Errorf("StartScanningWithCallback err = %v, want ErrBluetoothUnavailable", err)
-	}
-
-	if err := m.StopScanning(); err != nil {
-		t.Errorf("StopScanning err = %v, want nil", err)
-	}
-
-	_, err = m.connectGATT("AA:BB:CC:DD:EE:FF", gattProfile{})
+	_, err := m.connectGATT("AA:BB:CC:DD:EE:FF", gattProfile{})
 	if !errors.Is(err, ErrBluetoothUnavailable) {
 		t.Errorf("connectGATT err = %v, want ErrBluetoothUnavailable", err)
 	}
@@ -105,5 +98,76 @@ func TestWatchConnectDeliversLateSuccess(t *testing.T) {
 	}
 	if m.isParked(addr) {
 		t.Error("delivered connect left the address parked")
+	}
+}
+
+// Without an adapter the scan says why, and still ends with its context.
+func TestScanWithoutAdapterReportsProblem(t *testing.T) {
+	m := newDegradedManager()
+	ctx, cancel := context.WithCancel(context.Background())
+	reported := make(chan struct{}, 1)
+	m.SetAdapterCallback(func() { reported <- struct{}{} })
+	done := make(chan struct{})
+	go func() { defer close(done); m.Scan(ctx, func(Device) {}) }()
+
+	select {
+	case <-reported:
+	case <-time.After(2 * time.Second):
+		t.Fatal("no problem reported")
+	}
+	if m.AdapterProblem() == "" {
+		t.Error("AdapterProblem is empty")
+	}
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("Scan did not end with its context")
+	}
+}
+
+func lingeringManager(addr string, d time.Duration) (*Manager, *conn) {
+	m := newDegradedManager()
+	c := m.newConn(addr, &bluetooth.Device{})
+	m.conns[addr] = c
+	release, _ := m.TryAcquireSession(addr)
+	m.Linger(addr, d)
+	release()
+	return m, c
+}
+
+func TestSettingsSessionResumesLingeringLink(t *testing.T) {
+	const addr = "AA:BB:CC:DD:EE:FF"
+	m, c := lingeringManager(addr, time.Hour)
+	release, err := m.AcquireSettingsSession(addr, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	if m.getConn(addr) != c {
+		t.Error("the link was not kept")
+	}
+	if len(m.lingering) != 0 {
+		t.Error("the link would still be closed under the session")
+	}
+}
+
+func TestDroppedLinkFailsPendingCommands(t *testing.T) {
+	const addr = "AA:BB:CC:DD:EE:FF"
+	m := newDegradedManager()
+	c := m.newConn(addr, &bluetooth.Device{})
+	m.conns[addr] = c
+	answer := c.tracker.RegisterCommand(0x12)
+	m.linkLost(addr, c)
+	select {
+	case msg := <-answer:
+		if msg != nil {
+			t.Error("got an answer from a dead link")
+		}
+	case <-time.After(time.Second):
+		t.Fatal("command still waiting")
+	}
+	if m.IsConnected(addr) {
+		t.Error("still counted as connected")
 	}
 }

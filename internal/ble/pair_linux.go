@@ -13,6 +13,22 @@ import (
 
 const agentPath = "/org/bluez/dropz/agent"
 
+func bluezDevicePath(macAddress string) dbus.ObjectPath {
+	return dbus.ObjectPath("/org/bluez/hci0/dev_" + strings.ReplaceAll(macAddress, ":", "_"))
+}
+
+// cancelConnect makes a pending Device1.Connect return.
+func cancelConnect(macAddress string) {
+	conn, err := dbus.SystemBus()
+	if err != nil {
+		return
+	}
+	conn.Object("org.bluez", bluezDevicePath(macAddress)).Go("org.bluez.Device1.Disconnect", 0, nil)
+}
+
+// waitForBond is a no-op on Linux: pairViaDbus returned with the bond made.
+func (m *Manager) waitForBond(string) error { return nil }
+
 // isDbusAlreadyExists matches BlueZ's "already paired" by D-Bus error name,
 // with a text fallback for wrapped errors; matching wording alone breaks
 // when BlueZ rephrases and then a valid bond reads as a pairing failure.
@@ -44,8 +60,8 @@ func (m *Manager) pairViaDbus(macAddress string) error {
 		return fmt.Errorf("failed to connect to system D-Bus: %w", err)
 	}
 
-	devPath := "/org/bluez/hci0/dev_" + strings.ReplaceAll(macAddress, ":", "_")
-	device := conn.Object("org.bluez", dbus.ObjectPath(devPath))
+	devPath := bluezDevicePath(macAddress)
+	device := conn.Object("org.bluez", devPath)
 
 	// Check if already paired
 	paired, err := device.GetProperty("org.bluez.Device1.Paired")

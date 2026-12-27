@@ -58,20 +58,9 @@ func NewGoProManager(dbPath, destinationDir string, log *slog.Logger, logLevel *
 		return nil, fmt.Errorf("failed to initialize database: %w", err)
 	}
 
-	// Enable BLE adapter directly (not in goroutine - required by platform BLE stacks).
-	// Failure is not fatal: the library and config stay usable without Bluetooth,
-	// and CI runners have no adapter at all.
-	adapter := bluetooth.DefaultAdapter
-	if adapter != nil {
-		if err := adapter.Enable(); err != nil {
-			mlog.Warn("Bluetooth unavailable, camera features disabled", "err", err)
-			adapter = nil
-		}
-	} else {
-		mlog.Warn("No default Bluetooth adapter, camera features disabled")
-	}
-
-	bleManager := ble.NewManager(adapter, log)
+	// The scan loop enables it: a missing adapter must not hold up the start,
+	// and may still turn up later.
+	bleManager := ble.NewManager(bluetooth.DefaultAdapter, log)
 
 	// Persist the consecutive-abort counter. Held only in memory it reset on
 	// every backend restart, so the bond-reject threshold was never reached
@@ -161,6 +150,8 @@ func NewGoProManager(dbPath, destinationDir string, log *slog.Logger, logLevel *
 	manager.syncCoordinator = syncer.NewCoordinator(ctx, db, bleManager, log, manager.notify, manager.BLEOperation, nil)
 	manager.discoveryProcessor = discovery.NewProcessor(db, log)
 	manager.pairingManager = pairing.NewManager(ctx, db, bleManager, log, manager.BLEOperation, manager.notify)
+
+	bleManager.SetAdapterCallback(manager.notify)
 
 	// Handle real-time status push notifications from camera (battery level)
 	bleManager.SetStatusCallback(func(bleAddress string, statusID byte, value []byte) {
@@ -253,6 +244,12 @@ func (m *GoProManager) notify() {
 // GetDiscoveredCameras returns cameras in the Discovered pool
 func (m *GoProManager) GetDiscoveredCameras() []*model.DiscoveredCamera {
 	return m.db.GetCamerasForDiscoveredPool()
+}
+
+// BluetoothProblem says in words for the user why no camera can be reached;
+// empty when Bluetooth works.
+func (m *GoProManager) BluetoothProblem() string {
+	return m.ble.AdapterProblem()
 }
 
 // GetManagedCameras returns cameras in the Managed pool

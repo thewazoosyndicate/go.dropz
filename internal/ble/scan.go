@@ -2,133 +2,198 @@ package ble
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"time"
 
 	"tinygo.org/x/bluetooth"
 )
 
-// closedChan is returned by ScanDone when no scan is active, so a caller that
-// races StopScanning selects immediately instead of parking on a nil channel.
-var closedChan = func() chan struct{} {
-	ch := make(chan struct{})
-	close(ch)
-	return ch
-}()
+const (
+	adapterRetry    = 5 * time.Second // the user may turn Bluetooth on any time
+	scanStopTimeout = 2 * time.Second
+	// A camera is only missing once the scan had this long to hear it
+	listenGrace = 30 * time.Second
+)
 
-// StartScanningWithCallback scans for GoPro devices with optional live discovery callback
-func (m *Manager) StartScanningWithCallback(ctx context.Context, callback DeviceDiscoveryCallback) error {
-	if m.adapter == nil {
-		return ErrBluetoothUnavailable
-	}
-	m.mutex.Lock()
-	if m.isScanning {
-		m.mutex.Unlock()
-		return nil
-	}
-	m.isScanning = true
-	m.scanDone = make(chan struct{})
-	m.discoveryCallback = callback
-	// The goroutine watches its own session's channel, not m.isScanning: a
-	// goroutine sleeping in backoff cannot observe the flag, and a restart
-	// flips it back to true before the sleeper wakes, so a stale goroutine
-	// would otherwise scan concurrently with the new one.
-	stop := m.scanDone
-	m.mutex.Unlock()
-
-	// Parse the GoPro service UUID once for scan filtering
-	goProServiceUUID, _ := bluetooth.ParseUUID(AdvertisementService)
-
-	// Start scanning in background and restart if interrupted
-	go func() {
-		m.log.Debug("Starting BLE scan for GoPro devices")
-		// First failure and recovery log once; retries back off silently so a
-		// dead adapter cannot flood the rotating log.
-		retryDelay := scanRetryBackoff
-		scanFailing := false
-		for {
+// Scan reports GoPro advertisements until ctx ends. It pauses while a connect
+// runs, since the two disturb each other, and outlives a missing or switched
+// off adapter.
+func (m *Manager) Scan(ctx context.Context, callback DeviceDiscoveryCallback) {
+	defer context.AfterFunc(ctx, m.stopScan)()
+	failures := 0
+	for ctx.Err() == nil {
+		if done := m.connectingDoneCh(); done != nil {
 			select {
-			case <-stop:
-				m.log.Debug("BLE scan goroutine stopped")
-				return
-			default:
+			case <-done:
+			case <-ctx.Done():
 			}
-			// run scan session (blocks until StopScan or error)
-			scanErr := m.adapter.Scan(func(adapter *bluetooth.Adapter, result bluetooth.ScanResult) {
-				// Primary: check for FEA6 service UUID per OpenGoPro spec
-				// Fallback: name-based check for older cameras that may not advertise the UUID
-				if result.HasServiceUUID(goProServiceUUID) ||
-					strings.Contains(strings.ToLower(result.LocalName()), "gopro") {
-					m.addDiscoveredDevice(result, parseAdvertisement(result, goProServiceUUID))
-				}
-			})
-			if scanErr != nil {
-				if !scanFailing {
-					m.log.Warn("BLE scan failed, retrying with backoff", "err", scanErr)
-					scanFailing = true
-				}
-				select {
-				case <-stop:
-					m.log.Debug("BLE scan goroutine stopped")
-					return
-				case <-time.After(retryDelay):
-				}
-				if retryDelay *= 2; retryDelay > time.Minute {
-					retryDelay = time.Minute
-				}
-				continue
-			}
-			if scanFailing {
-				m.log.Info("BLE scan recovered")
-				scanFailing = false
-			}
-			retryDelay = scanRetryBackoff
-			// loop to restart scanning if still enabled
+			continue
 		}
-	}()
-	return nil
+		err := m.enableAdapter()
+		if err == nil {
+			err = m.scanOnce(ctx, callback)
+		}
+		if err == nil {
+			failures = 0
+			m.setAdapterProblem("", nil)
+			continue
+		}
+		failures++
+		problem := describeAdapterError(err)
+		// Another program ending its own scan can end ours once
+		if problem == "" && failures >= 3 {
+			problem = "Bluetooth is not working"
+		}
+		m.setAdapterProblem(problem, err)
+		select {
+		case <-ctx.Done():
+		case <-time.After(adapterRetry):
+		}
+	}
 }
 
-// StopScanning stops the current scan
-func (m *Manager) StopScanning() error {
+// scanOnce blocks until the scan is stopped or fails.
+func (m *Manager) scanOnce(ctx context.Context, callback DeviceDiscoveryCallback) error {
 	m.mutex.Lock()
-	if !m.isScanning {
+	if m.connectingCount > 0 || ctx.Err() != nil {
 		m.mutex.Unlock()
 		return nil
 	}
-	m.isScanning = false
-	if m.scanDone != nil {
-		close(m.scanDone)
-		m.scanDone = nil
+	stopped := make(chan struct{})
+	m.scanStopped = stopped
+	if m.listeningSince.IsZero() {
+		m.listeningSince = time.Now()
 	}
-	m.discoveryCallback = nil
 	m.mutex.Unlock()
 
-	m.log.Debug("Stopping BLE scan")
-	if m.adapter == nil {
-		return nil
+	defer func() {
+		m.mutex.Lock()
+		m.scanStopped = nil
+		m.mutex.Unlock()
+		close(stopped)
+	}()
+
+	if rescanEvery > 0 {
+		rescan := time.AfterFunc(rescanEvery, func() { _ = m.adapter.StopScan() })
+		defer rescan.Stop()
 	}
-	return m.adapter.StopScan()
+
+	service, _ := bluetooth.ParseUUID(AdvertisementService)
+	err := m.adapter.Scan(func(_ *bluetooth.Adapter, result bluetooth.ScanResult) {
+		// The name covers cameras that leave the service UUID out
+		if result.HasServiceUUID(service) || strings.Contains(strings.ToLower(result.LocalName()), "gopro") {
+			if device, ok := m.addDiscoveredDevice(result, parseAdvertisement(result, service)); ok {
+				callback(device)
+			}
+		}
+	})
+	if err != nil {
+		// The driver can fail and still believe it is scanning
+		_ = m.adapter.StopScan()
+	}
+	return err
 }
 
-// ScanDone returns a channel that is closed when StopScanning() is called.
-// Never nil: with no scan active it returns an already-closed channel.
-func (m *Manager) ScanDone() <-chan struct{} {
+// stopScan returns once the driver has stopped scanning. Repeated because a
+// scan that is only starting refuses to stop.
+func (m *Manager) stopScan() {
+	m.mutex.Lock()
+	stopped := m.scanStopped
+	m.listeningSince = time.Time{}
+	m.mutex.Unlock()
+	if stopped == nil {
+		return
+	}
+	deadline := time.After(scanStopTimeout)
+	for {
+		_ = m.adapter.StopScan()
+		select {
+		case <-stopped:
+			return
+		case <-deadline:
+			m.log.Warn("Bluetooth scan did not stop in time")
+			return
+		case <-time.After(20 * time.Millisecond):
+		}
+	}
+}
+
+// CanJudgeAbsence reports whether a camera not heard lately is really gone,
+// rather than missed because a connect paused the scan.
+func (m *Manager) CanJudgeAbsence() bool {
 	m.mutex.RLock()
 	defer m.mutex.RUnlock()
-	if m.scanDone == nil {
-		return closedChan
-	}
-	return m.scanDone
+	return m.adapterProblem != "" ||
+		(!m.listeningSince.IsZero() && time.Since(m.listeningSince) >= listenGrace)
 }
 
-func (m *Manager) addDiscoveredDevice(result bluetooth.ScanResult, adv AdvInfo) {
+// AdapterProblem is what keeps Bluetooth from working, in words for the user;
+// empty when it works.
+func (m *Manager) AdapterProblem() string {
+	m.mutex.RLock()
+	defer m.mutex.RUnlock()
+	return m.adapterProblem
+}
+
+// SetAdapterCallback sets the hook run when AdapterProblem changes. Call before
+// the first scan.
+func (m *Manager) SetAdapterCallback(changed func()) {
+	m.adapterChanged = changed
+}
+
+// setAdapterProblem logs only changes: a dead adapter is retried every few
+// seconds and must not flood the log.
+func (m *Manager) setAdapterProblem(problem string, err error) {
+	m.mutex.Lock()
+	changed := m.adapterProblem != problem
+	m.adapterProblem = problem
+	if err != nil {
+		m.listeningSince = time.Time{}
+	}
+	m.mutex.Unlock()
+	if !changed {
+		return
+	}
+	if problem != "" {
+		m.log.Warn("Bluetooth not usable, retrying", "problem", problem, "err", err)
+	} else {
+		m.log.Info("Bluetooth is back")
+	}
+	if m.adapterChanged != nil {
+		m.adapterChanged()
+	}
+}
+
+// describeAdapterError is empty for errors that may well be passing.
+func describeAdapterError(err error) string {
+	text := err.Error()
+	switch {
+	case strings.Contains(text, "not authorized"):
+		return "Dropz may not use Bluetooth. Allow it in System Settings, Privacy & Security"
+	case errors.Is(err, ErrBluetoothUnavailable), strings.Contains(text, "not supported"), strings.Contains(text, "does not exist"), strings.Contains(text, "UnknownObject"):
+		return "No Bluetooth adapter found"
+	case strings.Contains(text, "not powered"), strings.Contains(text, "powered off"), strings.Contains(text, "NotReady"):
+		return "Bluetooth is off"
+	case strings.Contains(text, "timeout enabling"):
+		return "Bluetooth is off, or Dropz may not use it"
+	}
+	return ""
+}
+
+// addDiscoveredDevice folds one advertisement into what is known of the
+// camera, and reports it unless a shutdown or connect stopped the scan.
+func (m *Manager) addDiscoveredDevice(result bluetooth.ScanResult, adv AdvInfo) (Device, bool) {
 	macAddress := result.Address.String()
 	localName := result.LocalName()
 	rssi := int32(result.RSSI)
 	now := time.Now()
 
 	m.mutex.Lock()
+	defer m.mutex.Unlock()
+	if m.connectingCount > 0 {
+		return Device{}, false
+	}
 	device, exists := m.discoveredDevices[macAddress]
 	if exists {
 		// EMA smoothing to reduce RSSI jitter between advertisements
@@ -177,13 +242,5 @@ func (m *Manager) addDiscoveredDevice(result bluetooth.ScanResult, adv AdvInfo) 
 	if device.SerialNumber == "" && adv.SerialNumber != "" {
 		device.SerialNumber = adv.SerialNumber
 	}
-	deviceCopy := *device
-	callback := m.discoveryCallback
-	m.mutex.Unlock()
-
-	// Synchronous, outside the lock: the processing path is in-memory only,
-	// and a goroutine per advertisement previously grew unbounded.
-	if callback != nil {
-		callback(deviceCopy)
-	}
+	return *device, true
 }

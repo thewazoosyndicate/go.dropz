@@ -221,6 +221,21 @@ export function toggleAutoSync(enabled) {
   });
 }
 
+function processConfig(config) {
+  return {
+    syncEnabled: config.getSyncEnabled(),
+    connectTimeoutSeconds: config.getConnectTimeoutSeconds(),
+    daysThreshold: config.getDaysThreshold(),
+    destinationFolder: config.getDestinationFolder(),
+    setTimeEnabled: config.getSetTimeEnabled(),
+    inactivityTimeoutSeconds: config.getInactivityTimeoutSeconds(),
+    statusCheckIntervalSeconds: config.getStatusCheckIntervalSeconds(),
+    checkOnReturn: config.getCheckOnReturn(),
+    turboEnabled: config.getTurboEnabled(),
+    logLevel: config.getLogLevel(),
+  };
+}
+
 export function loadConfig() {
   return new Promise((resolve) => {
     const client = getClient();
@@ -233,31 +248,7 @@ export function loadConfig() {
         return;
       }
 
-      const config = response.getConfig();
-      try {
-        setAppConfig({
-          syncEnabled: config.getSyncEnabled(),
-          scanIntervalSeconds: config.getScanIntervalSeconds(),
-          connectTimeoutSeconds: config.getConnectTimeoutSeconds(),
-          daysThreshold: config.getDaysThreshold(),
-          destinationFolder: config.getDestinationFolder(),
-          setTimeEnabled: config.getSetTimeEnabled(),
-          inactivityTimeoutSeconds: config.getInactivityTimeoutSeconds(),
-          statusCheckIntervalSeconds: config.getStatusCheckIntervalSeconds(),
-          checkOnReturn: config.getCheckOnReturn(),
-          turboEnabled: config.getTurboEnabled(),
-          logLevel: config.getLogLevel()
-        });
-      } catch (e) {
-        setAppConfig({
-          syncEnabled: false,
-          scanIntervalSeconds: 30, connectTimeoutSeconds: 30,
-          daysThreshold: 7, destinationFolder: '',
-          setTimeEnabled: true, inactivityTimeoutSeconds: 60,
-          statusCheckIntervalSeconds: 300, checkOnReturn: true,
-          logLevel: 'info'
-        });
-      }
+      setAppConfig(processConfig(response.getConfig()));
       resolve();
     });
   });
@@ -275,6 +266,7 @@ export function updateSetting(key, value) {
   client.updateSetting(request, (error) => {
     if (error) {
       addToast('Failed to update setting', 'error');
+      loadConfig(); // the screen already shows the refused value
       return;
     }
     updateConfigField(key, value);
@@ -292,20 +284,7 @@ export function resetAllSettings() {
       return;
     }
 
-    setAppConfig({
-      syncEnabled: config.getSyncEnabled(),
-      scanIntervalSeconds: config.getScanIntervalSeconds(),
-      connectTimeoutSeconds: config.getConnectTimeoutSeconds(),
-      daysThreshold: config.getDaysThreshold(),
-      destinationFolder: config.getDestinationFolder(),
-      setTimeEnabled: config.getSetTimeEnabled(),
-      inactivityTimeoutSeconds: config.getInactivityTimeoutSeconds(),
-      statusCheckIntervalSeconds: config.getStatusCheckIntervalSeconds(),
-      checkOnReturn: config.getCheckOnReturn(),
-      turboEnabled: config.getTurboEnabled(),
-      logLevel: config.getLogLevel()
-    });
-
+    setAppConfig(processConfig(config));
     addToast('Settings reset to defaults', 'success');
   });
 }

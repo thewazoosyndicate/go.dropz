@@ -18,7 +18,7 @@
   loadThemePreference();
 
   $effect(() => {
-    ipcRenderer.send('keep-awake', !!getAppConfig()?.syncEnabled && getManagedDevices().length > 0);
+    ipcRenderer.send('keep-awake', !!getAppConfig()?.syncEnabled && Object.keys(getManagedDevices()).length > 0);
   });
 
   // IPC listeners

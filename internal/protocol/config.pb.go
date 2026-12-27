@@ -240,256 +240,6 @@ func (x *GetConfigResponse) GetConfig() *Config {
 	return nil
 }
 
-// Request to update configuration
-type UpdateConfigRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Config        *Config                `protobuf:"bytes,1,opt,name=config,proto3" json:"config,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *UpdateConfigRequest) Reset() {
-	*x = UpdateConfigRequest{}
-	mi := &file_config_proto_msgTypes[3]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *UpdateConfigRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*UpdateConfigRequest) ProtoMessage() {}
-
-func (x *UpdateConfigRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_config_proto_msgTypes[3]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use UpdateConfigRequest.ProtoReflect.Descriptor instead.
-func (*UpdateConfigRequest) Descriptor() ([]byte, []int) {
-	return file_config_proto_rawDescGZIP(), []int{3}
-}
-
-func (x *UpdateConfigRequest) GetConfig() *Config {
-	if x != nil {
-		return x.Config
-	}
-	return nil
-}
-
-// Response for update configuration request
-type UpdateConfigResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Success       bool                   `protobuf:"varint,1,opt,name=success,proto3" json:"success,omitempty"`
-	Message       string                 `protobuf:"bytes,2,opt,name=message,proto3" json:"message,omitempty"`
-	Config        *Config                `protobuf:"bytes,3,opt,name=config,proto3" json:"config,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *UpdateConfigResponse) Reset() {
-	*x = UpdateConfigResponse{}
-	mi := &file_config_proto_msgTypes[4]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *UpdateConfigResponse) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*UpdateConfigResponse) ProtoMessage() {}
-
-func (x *UpdateConfigResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_config_proto_msgTypes[4]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use UpdateConfigResponse.ProtoReflect.Descriptor instead.
-func (*UpdateConfigResponse) Descriptor() ([]byte, []int) {
-	return file_config_proto_rawDescGZIP(), []int{4}
-}
-
-func (x *UpdateConfigResponse) GetSuccess() bool {
-	if x != nil {
-		return x.Success
-	}
-	return false
-}
-
-func (x *UpdateConfigResponse) GetMessage() string {
-	if x != nil {
-		return x.Message
-	}
-	return ""
-}
-
-func (x *UpdateConfigResponse) GetConfig() *Config {
-	if x != nil {
-		return x.Config
-	}
-	return nil
-}
-
-// Request to get a specific setting
-type GetSettingRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	SettingName   string                 `protobuf:"bytes,1,opt,name=setting_name,json=settingName,proto3" json:"setting_name,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *GetSettingRequest) Reset() {
-	*x = GetSettingRequest{}
-	mi := &file_config_proto_msgTypes[5]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *GetSettingRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*GetSettingRequest) ProtoMessage() {}
-
-func (x *GetSettingRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_config_proto_msgTypes[5]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use GetSettingRequest.ProtoReflect.Descriptor instead.
-func (*GetSettingRequest) Descriptor() ([]byte, []int) {
-	return file_config_proto_rawDescGZIP(), []int{5}
-}
-
-func (x *GetSettingRequest) GetSettingName() string {
-	if x != nil {
-		return x.SettingName
-	}
-	return ""
-}
-
-// Response with a specific setting value
-type GetSettingResponse struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// Types that are valid to be assigned to Value:
-	//
-	//	*GetSettingResponse_BoolValue
-	//	*GetSettingResponse_IntValue
-	//	*GetSettingResponse_StringValue
-	Value         isGetSettingResponse_Value `protobuf_oneof:"value"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *GetSettingResponse) Reset() {
-	*x = GetSettingResponse{}
-	mi := &file_config_proto_msgTypes[6]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *GetSettingResponse) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*GetSettingResponse) ProtoMessage() {}
-
-func (x *GetSettingResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_config_proto_msgTypes[6]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use GetSettingResponse.ProtoReflect.Descriptor instead.
-func (*GetSettingResponse) Descriptor() ([]byte, []int) {
-	return file_config_proto_rawDescGZIP(), []int{6}
-}
-
-func (x *GetSettingResponse) GetValue() isGetSettingResponse_Value {
-	if x != nil {
-		return x.Value
-	}
-	return nil
-}
-
-func (x *GetSettingResponse) GetBoolValue() bool {
-	if x != nil {
-		if x, ok := x.Value.(*GetSettingResponse_BoolValue); ok {
-			return x.BoolValue
-		}
-	}
-	return false
-}
-
-func (x *GetSettingResponse) GetIntValue() int32 {
-	if x != nil {
-		if x, ok := x.Value.(*GetSettingResponse_IntValue); ok {
-			return x.IntValue
-		}
-	}
-	return 0
-}
-
-func (x *GetSettingResponse) GetStringValue() string {
-	if x != nil {
-		if x, ok := x.Value.(*GetSettingResponse_StringValue); ok {
-			return x.StringValue
-		}
-	}
-	return ""
-}
-
-type isGetSettingResponse_Value interface {
-	isGetSettingResponse_Value()
-}
-
-type GetSettingResponse_BoolValue struct {
-	BoolValue bool `protobuf:"varint,1,opt,name=bool_value,json=boolValue,proto3,oneof"`
-}
-
-type GetSettingResponse_IntValue struct {
-	IntValue int32 `protobuf:"varint,2,opt,name=int_value,json=intValue,proto3,oneof"`
-}
-
-type GetSettingResponse_StringValue struct {
-	StringValue string `protobuf:"bytes,3,opt,name=string_value,json=stringValue,proto3,oneof"`
-}
-
-func (*GetSettingResponse_BoolValue) isGetSettingResponse_Value() {}
-
-func (*GetSettingResponse_IntValue) isGetSettingResponse_Value() {}
-
-func (*GetSettingResponse_StringValue) isGetSettingResponse_Value() {}
-
 // Request to update a specific setting
 type UpdateSettingRequest struct {
 	state       protoimpl.MessageState `protogen:"open.v1"`
@@ -506,7 +256,7 @@ type UpdateSettingRequest struct {
 
 func (x *UpdateSettingRequest) Reset() {
 	*x = UpdateSettingRequest{}
-	mi := &file_config_proto_msgTypes[7]
+	mi := &file_config_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -518,7 +268,7 @@ func (x *UpdateSettingRequest) String() string {
 func (*UpdateSettingRequest) ProtoMessage() {}
 
 func (x *UpdateSettingRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_config_proto_msgTypes[7]
+	mi := &file_config_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -531,7 +281,7 @@ func (x *UpdateSettingRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateSettingRequest.ProtoReflect.Descriptor instead.
 func (*UpdateSettingRequest) Descriptor() ([]byte, []int) {
-	return file_config_proto_rawDescGZIP(), []int{7}
+	return file_config_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *UpdateSettingRequest) GetSettingName() string {
@@ -607,7 +357,7 @@ type ResetSettingRequest struct {
 
 func (x *ResetSettingRequest) Reset() {
 	*x = ResetSettingRequest{}
-	mi := &file_config_proto_msgTypes[8]
+	mi := &file_config_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -619,7 +369,7 @@ func (x *ResetSettingRequest) String() string {
 func (*ResetSettingRequest) ProtoMessage() {}
 
 func (x *ResetSettingRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_config_proto_msgTypes[8]
+	mi := &file_config_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -632,7 +382,7 @@ func (x *ResetSettingRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResetSettingRequest.ProtoReflect.Descriptor instead.
 func (*ResetSettingRequest) Descriptor() ([]byte, []int) {
-	return file_config_proto_rawDescGZIP(), []int{8}
+	return file_config_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *ResetSettingRequest) GetSettingName() string {
@@ -663,21 +413,7 @@ const file_config_proto_rawDesc = "" +
 	"\flast_updated\x18\v \x01(\v2\x1a.google.protobuf.TimestampR\vlastUpdatedJ\x04\b\x01\x10\x02J\x04\b\b\x10\tR\x11pair_mode_enabled\"\x12\n" +
 	"\x10GetConfigRequest\":\n" +
 	"\x11GetConfigResponse\x12%\n" +
-	"\x06config\x18\x01 \x01(\v2\r.dropz.ConfigR\x06config\"<\n" +
-	"\x13UpdateConfigRequest\x12%\n" +
-	"\x06config\x18\x01 \x01(\v2\r.dropz.ConfigR\x06config\"q\n" +
-	"\x14UpdateConfigResponse\x12\x18\n" +
-	"\asuccess\x18\x01 \x01(\bR\asuccess\x12\x18\n" +
-	"\amessage\x18\x02 \x01(\tR\amessage\x12%\n" +
-	"\x06config\x18\x03 \x01(\v2\r.dropz.ConfigR\x06config\"6\n" +
-	"\x11GetSettingRequest\x12!\n" +
-	"\fsetting_name\x18\x01 \x01(\tR\vsettingName\"\x82\x01\n" +
-	"\x12GetSettingResponse\x12\x1f\n" +
-	"\n" +
-	"bool_value\x18\x01 \x01(\bH\x00R\tboolValue\x12\x1d\n" +
-	"\tint_value\x18\x02 \x01(\x05H\x00R\bintValue\x12#\n" +
-	"\fstring_value\x18\x03 \x01(\tH\x00R\vstringValueB\a\n" +
-	"\x05value\"\xa7\x01\n" +
+	"\x06config\x18\x01 \x01(\v2\r.dropz.ConfigR\x06config\"\xa7\x01\n" +
 	"\x14UpdateSettingRequest\x12!\n" +
 	"\fsetting_name\x18\x01 \x01(\tR\vsettingName\x12\x1f\n" +
 	"\n" +
@@ -700,29 +436,23 @@ func file_config_proto_rawDescGZIP() []byte {
 	return file_config_proto_rawDescData
 }
 
-var file_config_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
+var file_config_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
 var file_config_proto_goTypes = []any{
 	(*Config)(nil),                // 0: dropz.Config
 	(*GetConfigRequest)(nil),      // 1: dropz.GetConfigRequest
 	(*GetConfigResponse)(nil),     // 2: dropz.GetConfigResponse
-	(*UpdateConfigRequest)(nil),   // 3: dropz.UpdateConfigRequest
-	(*UpdateConfigResponse)(nil),  // 4: dropz.UpdateConfigResponse
-	(*GetSettingRequest)(nil),     // 5: dropz.GetSettingRequest
-	(*GetSettingResponse)(nil),    // 6: dropz.GetSettingResponse
-	(*UpdateSettingRequest)(nil),  // 7: dropz.UpdateSettingRequest
-	(*ResetSettingRequest)(nil),   // 8: dropz.ResetSettingRequest
-	(*timestamppb.Timestamp)(nil), // 9: google.protobuf.Timestamp
+	(*UpdateSettingRequest)(nil),  // 3: dropz.UpdateSettingRequest
+	(*ResetSettingRequest)(nil),   // 4: dropz.ResetSettingRequest
+	(*timestamppb.Timestamp)(nil), // 5: google.protobuf.Timestamp
 }
 var file_config_proto_depIdxs = []int32{
-	9, // 0: dropz.Config.last_updated:type_name -> google.protobuf.Timestamp
+	5, // 0: dropz.Config.last_updated:type_name -> google.protobuf.Timestamp
 	0, // 1: dropz.GetConfigResponse.config:type_name -> dropz.Config
-	0, // 2: dropz.UpdateConfigRequest.config:type_name -> dropz.Config
-	0, // 3: dropz.UpdateConfigResponse.config:type_name -> dropz.Config
-	4, // [4:4] is the sub-list for method output_type
-	4, // [4:4] is the sub-list for method input_type
-	4, // [4:4] is the sub-list for extension type_name
-	4, // [4:4] is the sub-list for extension extendee
-	0, // [0:4] is the sub-list for field type_name
+	2, // [2:2] is the sub-list for method output_type
+	2, // [2:2] is the sub-list for method input_type
+	2, // [2:2] is the sub-list for extension type_name
+	2, // [2:2] is the sub-list for extension extendee
+	0, // [0:2] is the sub-list for field type_name
 }
 
 func init() { file_config_proto_init() }
@@ -730,12 +460,7 @@ func file_config_proto_init() {
 	if File_config_proto != nil {
 		return
 	}
-	file_config_proto_msgTypes[6].OneofWrappers = []any{
-		(*GetSettingResponse_BoolValue)(nil),
-		(*GetSettingResponse_IntValue)(nil),
-		(*GetSettingResponse_StringValue)(nil),
-	}
-	file_config_proto_msgTypes[7].OneofWrappers = []any{
+	file_config_proto_msgTypes[3].OneofWrappers = []any{
 		(*UpdateSettingRequest_BoolValue)(nil),
 		(*UpdateSettingRequest_IntValue)(nil),
 		(*UpdateSettingRequest_StringValue)(nil),
@@ -746,7 +471,7 @@ func file_config_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_config_proto_rawDesc), len(file_config_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   9,
+			NumMessages:   5,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

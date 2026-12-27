@@ -68,38 +68,6 @@ func (m *GoProManager) DeleteGroup(groupID string) error {
 	return nil
 }
 
-// LoadGroup replaces the current managed set with the group's cameras
-func (m *GoProManager) LoadGroup(groupID string) error {
-	group, exists := m.db.GetGroup(groupID)
-	if !exists {
-		return fmt.Errorf("%w: %s", model.ErrGroupNotFound, groupID)
-	}
-
-	groupCameras := make(map[string]bool, len(group.CameraIDs))
-	for _, id := range group.CameraIDs {
-		groupCameras[id] = true
-	}
-
-	for _, cam := range m.db.GetAllCameras() {
-		id := cam.Camera.ID
-		inGroup := groupCameras[id]
-
-		if inGroup && !cam.Status.IsManaged {
-			if _, err := m.ManageCamera(id); err != nil {
-				m.log.Warn("Failed to manage camera during group load", "group_id", groupID, "camera_id", id, "err", err)
-			}
-		} else if !inGroup && cam.Status.IsManaged {
-			if err := m.UnmanageCamera(id); err != nil {
-				m.log.Warn("Failed to unmanage camera during group load", "group_id", groupID, "camera_id", id, "err", err)
-			}
-		}
-	}
-
-	m.log.Info("Group loaded", "group_id", groupID, "group", group.Name, "cameras", len(group.CameraIDs))
-	m.notify()
-	return nil
-}
-
 // MoveCamerasToGroup puts the cameras in a group (empty: none) and
 // returns every group, since membership left another one.
 func (m *GoProManager) MoveCamerasToGroup(cameraIDs []string, groupID string) ([]*model.Group, error) {
@@ -125,16 +93,6 @@ func (m *GoProManager) SetGroupSync(groupID string, paused, exclusive bool) ([]*
 	m.log.Info("Group sync changed", "group_id", groupID, "paused", paused, "exclusive", exclusive)
 	m.notify()
 	return m.db.GetAllGroups(), nil
-}
-
-// SaveManagedAsGroup snapshots the current managed cameras as a new group
-func (m *GoProManager) SaveManagedAsGroup(name string) (*model.Group, error) {
-	managed := m.db.GetCamerasForManagedPool()
-	ids := make([]string, len(managed))
-	for i, cam := range managed {
-		ids[i] = cam.CameraState.Camera.ID
-	}
-	return m.CreateGroup(name, ids)
 }
 
 func (m *GoProManager) validateCamerasExist(cameraIDs []string) error {

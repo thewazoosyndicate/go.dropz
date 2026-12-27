@@ -277,3 +277,100 @@ func TestResetTransientStates(t *testing.T) {
 		t.Errorf("transient states not reset: %+v", cs.Status)
 	}
 }
+
+func TestCorruptStoreRestoresBackup(t *testing.T) {
+	for _, bad := range []string{"", "{truncated"} {
+		st, path := newTestStore(t)
+		addCamera(t, st, "cam1", "AA:BB")
+		if _, err := New(path, nil); err != nil { // a good start leaves the backup
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(bad), 0644); err != nil {
+			t.Fatal(err)
+		}
+
+		restored, err := New(path, nil)
+		if err != nil {
+			t.Fatalf("store %q stopped startup: %v", bad, err)
+		}
+		if _, ok := restored.GetCameraByID("cam1"); !ok {
+			t.Errorf("store %q: camera lost", bad)
+		}
+		if aside, _ := filepath.Glob(path + ".corrupt-*"); len(aside) != 1 {
+			t.Errorf("store %q: corrupt file not kept", bad)
+		}
+	}
+}
+
+func TestCorruptStoreWithoutBackupStartsEmpty(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "dropz.db")
+	if err := os.WriteFile(path, []byte("garbage"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	st, err := New(path, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.GetConfig().DaysThreshold == 0 {
+		t.Error("defaults missing")
+	}
+}
+
+func TestStoreFileIsPrivate(t *testing.T) {
+	st, path := newTestStore(t)
+	addCamera(t, st, "cam1", "AA:BB")
+	fi, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fi.Mode().Perm() != 0600 {
+		t.Errorf("mode = %v, want 0600: the file holds WiFi passwords", fi.Mode().Perm())
+	}
+}
+
+func TestSyncingCameraStaysReachable(t *testing.T) {
+	st, _ := newTestStore(t)
+	addCamera(t, st, "cam1", "AA:BB")
+	_ = st.UpdateCameraSyncingStatusByID("cam1", true)
+	later := time.Now().Add(time.Hour)
+	if gone := st.MarkCamerasUnreachableBefore(later); len(gone) != 0 {
+		t.Error("a syncing camera went unreachable")
+	}
+	_ = st.UpdateCameraSyncingStatusByID("cam1", false)
+	if gone := st.MarkCamerasUnreachableBefore(later); len(gone) != 1 {
+		t.Error("an idle silent camera must go unreachable")
+	}
+}
+
+func TestResetDropsProgressKeepsRequest(t *testing.T) {
+	st, _ := newTestStore(t)
+	_ = st.AddSyncQueueEntry(&model.SyncQueueEntry{CameraID: "cam1", Priority: 10, FileNames: []string{"a"}, StartedAt: time.Now(), ProgressPercent: 70})
+	if err := st.ResetTransientStates(); err != nil {
+		t.Fatal(err)
+	}
+	e := st.GetSyncQueue()[0]
+	if !e.StartedAt.IsZero() || e.ProgressPercent != 0 || len(e.FileNames) != 1 || e.Priority != 10 {
+		t.Errorf("entry = %+v", e)
+	}
+}
+
+func TestRekeyKeepsWhatTheDuplicateLearned(t *testing.T) {
+	st, _ := newTestStore(t)
+	addCamera(t, st, "dup", "NEW")
+	if err := st.AddOrUpdateDiscoveredCamera(&model.DiscoveredCamera{CameraState: &model.CameraWithState{
+		Camera: model.Camera{ID: "cam1", BLEAddress: "OLD"}, Metadata: model.CameraMetadata{SerialNumber: "S1"},
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	_ = st.UpdateCameraByID("dup", func(cs *model.CameraWithState) {
+		cs.Camera.WiFiSSID, cs.Camera.WiFiPassword = "GP1", "pw"
+		cs.Status.IsPaired, cs.Status.IsManaged = true, true
+	})
+	if err := st.RekeyCamera("NEW", "S1"); err != nil {
+		t.Fatal(err)
+	}
+	cs, _ := st.GetCameraByID("cam1")
+	if cs.Camera.BLEAddress != "NEW" || cs.Camera.WiFiSSID != "GP1" || !cs.InManagedPool() {
+		t.Errorf("merged = %+v", cs)
+	}
+}

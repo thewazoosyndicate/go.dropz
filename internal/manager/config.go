@@ -126,16 +126,6 @@ func (m *GoProManager) applyLogLevel(level string) {
 	m.logLevel.Set(parsed)
 }
 
-// GetSetting gets a specific setting value
-func (m *GoProManager) GetSetting(settingName string) (interface{}, error) {
-	def, ok := settings[settingName]
-	if !ok {
-		return nil, fmt.Errorf("unknown setting: %s", settingName)
-	}
-	config := m.db.GetConfig()
-	return def.get(&config), nil
-}
-
 // UpdateSetting updates a specific setting with validation
 func (m *GoProManager) UpdateSetting(settingName string, value interface{}) (model.Config, error) {
 	config := m.db.GetConfig()

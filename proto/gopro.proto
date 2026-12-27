@@ -335,18 +335,6 @@ message DeleteGroupRequest {
   string group_id = 1;
 }
 
-message LoadGroupRequest {
-  string group_id = 1;
-}
-
-message LoadGroupResponse {
-  bool success = 1;
-  string message = 2;
-}
-
-message SaveManagedAsGroupRequest {
-  string name = 1;
-}
 // Camera settings, refreshed over BLE. Options list only what the camera
 // reported as available: per-model support comes from the camera itself.
 message SettingOption {

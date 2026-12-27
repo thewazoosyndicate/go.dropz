@@ -20,6 +20,8 @@ import (
 // a few KB and the whole store rewrites on every save.
 const maxSyncHistory = 200
 
+const backupSuffix = ".bak"
+
 // Store is the in-memory state with JSON persistence
 type Store struct {
 	cameraStates map[string]*model.CameraWithState
@@ -127,8 +129,14 @@ func (db *Store) initialize(filePath string) error {
 	}
 
 	// Load existing store
-	if err := db.loadFromFile(); err != nil {
-		return err
+	if err := db.loadFromFile(filePath); err != nil {
+		if err := db.recoverFromBackup(); err != nil {
+			return err
+		}
+	} else if data, err := os.ReadFile(filePath); err == nil {
+		if err := writeFileSync(filePath+backupSuffix, data); err != nil {
+			db.log.Warn("Store backup not written", "err", err)
+		}
 	}
 	db.log.Info("Store loaded", "path", filePath,
 		"cameras", len(db.cameraStates), "groups", len(db.groups), "queued", len(db.syncQueue))
@@ -136,14 +144,14 @@ func (db *Store) initialize(filePath string) error {
 }
 
 // loadFromFile loads the store from the JSON file
-func (db *Store) loadFromFile() error {
-	data, err := os.ReadFile(db.filePath)
+func (db *Store) loadFromFile(path string) error {
+	data, err := os.ReadFile(path)
 	if err != nil {
 		return fmt.Errorf("failed to read store file: %w", err)
 	}
 
 	if err := json.Unmarshal(data, db); err != nil {
-		db.log.Error("Store file is corrupt", "path", db.filePath, "bytes", len(data), "err", err)
+		db.log.Error("Store file is corrupt", "path", path, "bytes", len(data), "err", err)
 		return fmt.Errorf("failed to unmarshal store: %w", err)
 	}
 
@@ -155,6 +163,42 @@ func (db *Store) loadFromFile() error {
 	}
 
 	return nil
+}
+
+// recoverFromBackup replaces an unreadable store by the last one that loaded.
+// Without one it starts empty: cameras can be paired again, an app that does
+// not start cannot be fixed from its own UI. The bad file is kept aside.
+func (db *Store) recoverFromBackup() error {
+	aside := fmt.Sprintf("%s.corrupt-%d", db.filePath, time.Now().Unix())
+	if err := os.Rename(db.filePath, aside); err != nil {
+		return fmt.Errorf("failed to set the corrupt store aside: %w", err)
+	}
+	if err := db.loadFromFile(db.filePath + backupSuffix); err != nil {
+		db.log.Error("No usable store backup, starting empty", "corrupt_file", aside, "err", err)
+	} else {
+		db.log.Warn("Store restored from backup", "corrupt_file", aside)
+	}
+	return db.saveToFile()
+}
+
+// writeFileSync writes through to the disk, or a power cut after the rename
+// can leave an empty file. Owner-only: the store holds WiFi passwords.
+func writeFileSync(path string, data []byte) error {
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0600)
+	if err != nil {
+		return err
+	}
+	_, err = f.Write(data)
+	if err == nil {
+		err = f.Chmod(0600) // the file may predate this mode
+	}
+	if err == nil {
+		err = f.Sync()
+	}
+	if closeErr := f.Close(); err == nil {
+		err = closeErr
+	}
+	return err
 }
 
 // saveToFile saves the store to the JSON file atomically via temp file + rename.
@@ -169,7 +213,7 @@ func (db *Store) saveToFile() error {
 	}
 
 	tmpPath := db.filePath + ".tmp"
-	if err := os.WriteFile(tmpPath, data, 0644); err != nil {
+	if err := writeFileSync(tmpPath, data); err != nil {
 		db.log.Error("Store save failed", "path", db.filePath, "err", err)
 		return fmt.Errorf("failed to write temp store file: %w", err)
 	}
@@ -290,6 +334,13 @@ func (db *Store) RekeyCamera(oldKey, newKey string) error {
 		// duplicate born from a rotated BLE address: take its fresh
 		// address and drop it, instead of clobbering the identity.
 		existing.Camera.BLEAddress = cs.Camera.BLEAddress
+		if cs.Camera.WiFiSSID != "" {
+			existing.Camera.WiFiSSID = cs.Camera.WiFiSSID
+			existing.Camera.WiFiPassword = cs.Camera.WiFiPassword
+		}
+		// The user may have paired or managed the duplicate
+		existing.Status.IsPaired = existing.Status.IsPaired || cs.Status.IsPaired
+		existing.Status.IsManaged = existing.Status.IsManaged || cs.Status.IsManaged
 		delete(db.cameraStates, oldKey)
 		return db.saveToFile()
 	}
@@ -679,6 +730,10 @@ func (db *Store) MarkCamerasUnreachableBefore(cutoff time.Time) []model.Camera {
 
 	var changed []model.Camera
 	for _, cs := range db.cameraStates {
+		// A connected camera stops advertising, so silence proves nothing
+		if cs.Status.IsSyncing || cs.Status.IsPairing {
+			continue
+		}
 		if cs.Status.LastSeen.Before(cutoff) && cs.Status.IsReachable {
 			cs.Status.IsReachable = false
 			changed = append(changed, cs.Camera)
@@ -721,6 +776,9 @@ func (db *Store) SetCameraPairedByID(cameraID string, isPaired bool) error {
 
 func (db *Store) UpdateCameraSyncingStatusByID(cameraID string, isSyncing bool) error {
 	return db.updateCameraStatusByID(cameraID, func(s *model.CameraStatus) bool {
+		if s.IsSyncing && !isSyncing {
+			s.LastSeen = time.Now() // give it time to advertise again
+		}
 		s.IsSyncing = isSyncing
 		return false // transient UI state, reset at startup anyway
 	})

@@ -130,9 +130,10 @@ func (m *GoProManager) startBackgroundScanner() {
 		m.log.Debug("Background scanner disabled, bluetooth unavailable")
 		return
 	}
-	config := m.db.GetConfig()
-	scanInterval := time.Duration(config.ScanIntervalSeconds) * time.Second
-	scanner := discovery.NewScanner(m.ble, m.log, scanInterval)
+	scanner := discovery.NewScanner(m.ble, m.log, func() time.Duration {
+		// A store from before validation can hold 0, which panics a ticker
+		return max(time.Duration(m.db.GetConfig().ScanIntervalSeconds), 5) * time.Second
+	})
 	scanner.StartBackgroundScanner(m.ctx, func(device ble.Device) {
 		m.discoveryProcessor.ProcessDiscoveredDeviceLive(device, m.notify)
 	})

@@ -12,7 +12,7 @@
   );
 
   let filteredDevices = $derived.by(() => {
-    const devices = Object.values(getDiscoveredDevices());
+    const devices = Object.values(getDiscoveredDevices()).filter(d => d.isReachable);
     const query = getSearchQuery().toLowerCase();
     const sort = getSortBy();
 
@@ -63,7 +63,7 @@
       </div>
     {:else}
       <div class="device-list">
-        {#each filteredDevices as device (device.macAddress)}
+        {#each filteredDevices as device (device.id)}
           <DiscoveredRow {device} />
         {/each}
       </div>

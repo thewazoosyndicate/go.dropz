@@ -95,6 +95,8 @@ func NewGoProManager(dbPath, destinationDir string, log *slog.Logger, logLevel *
 		},
 	)
 
+	bleManager.SetClockPolicy(func() bool { return db.GetConfig().SetTimeEnabled })
+
 	// Set up metadata update callback to update database whenever camera connects
 	bleManager.SetMetadataCallback(func(metadata ble.CameraMetadata) {
 		cam, found := db.FindCameraByBLEAddress(metadata.BLEAddress)
@@ -108,10 +110,13 @@ func NewGoProManager(dbPath, destinationDir string, log *slog.Logger, logLevel *
 				cs.Camera.WiFiSSID = metadata.WiFiSSID
 				cs.Camera.WiFiPassword = metadata.WiFiPassword
 			}
-			cs.Metadata.Model = metadata.ModelName
-			cs.Metadata.ModelID = metadata.ModelID
-			cs.Metadata.FirmwareVersion = metadata.FirmwareVersion
-			cs.Metadata.SerialNumber = metadata.SerialNumber
+			// A pairing connect reads no hardware info; keep what we know
+			if metadata.SerialNumber != "" {
+				cs.Metadata.Model = metadata.ModelName
+				cs.Metadata.ModelID = metadata.ModelID
+				cs.Metadata.FirmwareVersion = metadata.FirmwareVersion
+				cs.Metadata.SerialNumber = metadata.SerialNumber
+			}
 			if metadata.BatteryLevel > 0 {
 				cs.Metadata.BatteryLevel = int32(metadata.BatteryLevel)
 			}
@@ -325,6 +330,7 @@ func (m *GoProManager) UnmanageCamera(cameraID string) error {
 		return fmt.Errorf("%w: %s", model.ErrCameraNotFound, cameraID)
 	}
 
+	_ = m.syncCoordinator.CancelSync(cameraID)
 	_ = m.db.UpdateCameraByID(cameraID, func(cs *model.CameraWithState) {
 		cs.Status.IsManaged = false
 	})
@@ -349,6 +355,7 @@ func (m *GoProManager) ForgetCamera(cameraID string) error {
 	if err := m.ble.ForgetDevice(cs.Camera.BLEAddress); err != nil {
 		m.log.Warn("Failed to remove bond", append(cs.LogAttrs(), "err", err)...)
 	}
+	_ = m.syncCoordinator.CancelSync(cameraID)
 	_ = m.db.UpdateCameraByID(cameraID, func(cs *model.CameraWithState) {
 		cs.Status.IsManaged = false
 		cs.Status.IsPaired = false

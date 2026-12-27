@@ -1,6 +1,6 @@
 // gRPC stream management — writes directly to Svelte stores
 import { getClient, proto } from './client.js';
-import { updateDevice } from '../stores/devices.svelte.js';
+import { setPool } from '../stores/devices.svelte.js';
 import { setSyncQueue } from '../stores/sync.svelte.js';
 import { getConnectionState, setStreamStatus, getServiceRunning } from '../stores/connection.svelte.js';
 import { loadSyncHistory, phaseName, processSyncFile, processPhaseTiming } from './history.js';
@@ -25,7 +25,6 @@ function processCamera(camera) {
       name: cameraData.getName() || 'Unnamed Camera',
       alias: cameraData.getAlias(),
       wifiSsid: cameraData.getWifiSsid(),
-      wifiPassword: cameraData.getWifiPassword(),
       rssi: cameraData.getRssi(),
       lastSeen: status ? status.getLastSeen()?.toDate() : null,
       lastSynced: status ? status.getLastSynced()?.toDate() : null,
@@ -133,17 +132,11 @@ export function startDeviceStreaming() {
 
   try {
     startStream('discoveredCameras', proto.GetDiscoveredCamerasRequest, 'watchDiscoveredCameras', (response) => {
-      response.getCamerasList().forEach(camera => {
-        const obj = processCamera(camera);
-        if (obj) updateDevice(obj);
-      });
+      setPool(false, response.getCamerasList().map(processCamera).filter(Boolean));
     });
 
     startStream('managedCameras', proto.GetManagedCamerasRequest, 'watchManagedCameras', (response) => {
-      response.getCamerasList().forEach(camera => {
-        const obj = processCamera(camera);
-        if (obj) updateDevice(obj);
-      });
+      setPool(true, response.getCamerasList().map(processCamera).filter(Boolean));
     });
 
     startStream('syncQueue', proto.GetSyncQueueRequest, 'watchSyncQueue', (response) => {

@@ -17,7 +17,8 @@ build:
 	go build $(LDFLAGS) -o bin/dropz cmd/dropz/main.go
 
 # Preview transcoding needs ffmpeg bundled beside the backend (bin/ is
-# packed into the app's resources). Pinned to a static GPL build; the
+# packed into the app's resources). A static GPL build, latest because
+# upstream deletes old ones; the
 # app only spawns it, so the Apache license of dropz is unaffected.
 FFMPEG_URL := https://github.com/BtbN/FFmpeg-Builds/releases/latest/download/ffmpeg-master-latest-linux64-gpl.tar.xz
 bin/ffmpeg:

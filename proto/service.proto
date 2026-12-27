@@ -43,8 +43,6 @@ service DropzService {
   rpc CreateGroup(CreateGroupRequest) returns (Group);
   rpc UpdateGroup(UpdateGroupRequest) returns (Group);
   rpc DeleteGroup(DeleteGroupRequest) returns (OperationResponse);
-  rpc LoadGroup(LoadGroupRequest) returns (LoadGroupResponse);
-  rpc SaveManagedAsGroup(SaveManagedAsGroupRequest) returns (Group);
   rpc MoveCamerasToGroup(MoveCamerasToGroupRequest) returns (GetGroupsResponse);
   rpc SetGroupSync(SetGroupSyncRequest) returns (GetGroupsResponse);
 
@@ -62,8 +60,6 @@ service DropzService {
   
   // Configuration & Settings
   rpc GetConfig(GetConfigRequest) returns (GetConfigResponse);
-  rpc UpdateConfig(UpdateConfigRequest) returns (UpdateConfigResponse);
-  rpc GetSetting(GetSettingRequest) returns (GetSettingResponse);
   rpc UpdateSetting(UpdateSettingRequest) returns (Config);
   rpc ResetSetting(ResetSettingRequest) returns (Config);
   } 

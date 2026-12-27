@@ -131,9 +131,9 @@
     { label: 'Camera settings', icon: 'fa-sliders-h', onclick: handleSettings, disabled: device.isSyncing || !device.isReachable },
     { label: 'Show activity', icon: 'fa-wave-square', onclick: () => openActivity(device.id) },
     { label: 'Unmanage', icon: 'fa-link-slash', danger: true, confirm: true,
-      onclick: () => toggleDeviceManaged(device.macAddress, false) },
+      onclick: () => toggleDeviceManaged(device.id, false) },
     { label: 'Forget pairing', icon: 'fa-eraser', danger: true, confirm: true,
-      onclick: () => forgetDevice(device.macAddress) },
+      onclick: () => forgetDevice(device.id) },
   ]);
 
   function handleSettings() {
@@ -253,17 +253,17 @@
 
   <div class="card-actions">
     {#if state === 'syncing'}
-      <Button variant="danger-outline" grow onclick={() => cancelSync(device.macAddress)}>Cancel</Button>
+      <Button variant="danger-outline" grow onclick={() => cancelSync(device.id)}>Cancel</Button>
       <Button icon="fa-wave-square" grow onclick={() => openActivity(device.id)}>Details</Button>
     {:else if state === 'queued'}
-      <Button grow onclick={() => cancelSync(device.macAddress)}>Remove from queue</Button>
+      <Button grow onclick={() => cancelSync(device.id)}>Remove from queue</Button>
       <Button icon="fa-photo-film" title="Browse media" onclick={() => openLibrary(device.id)} disabled={!device.id} />
       <Button icon="fa-sliders-h" title="Camera settings" onclick={handleSettings} />
     {:else if state === 'failed'}
-      <Button variant="primary" icon="fa-rotate" grow onclick={() => addToSyncQueue(device.macAddress)}>Retry now</Button>
+      <Button variant="primary" icon="fa-rotate" grow onclick={() => addToSyncQueue(device.id)}>Retry now</Button>
       <Button grow onclick={() => openActivity(device.id)}>What happened</Button>
     {:else if state === 'new'}
-      <Button variant="success" grow onclick={() => addToSyncQueue(device.macAddress)}>Sync now</Button>
+      <Button variant="success" grow onclick={() => addToSyncQueue(device.id)}>Sync now</Button>
       <Button icon="fa-photo-film" title="Browse media" onclick={() => openLibrary(device.id)} disabled={!device.id} />
       <Button icon="fa-sliders-h" title="Camera settings" onclick={handleSettings} />
     {:else if state === 'away'}
@@ -272,7 +272,7 @@
     {:else if state === 'pairing'}
       <Button grow disabled>Pairing...</Button>
     {:else}
-      <Button grow onclick={() => addToSyncQueue(device.macAddress)}>Check now</Button>
+      <Button grow onclick={() => addToSyncQueue(device.id)}>Check now</Button>
       <Button icon="fa-photo-film" title="Browse media" onclick={() => openLibrary(device.id)} disabled={!device.id} />
       <Button icon="fa-sliders-h" title="Camera settings" onclick={handleSettings} />
     {/if}

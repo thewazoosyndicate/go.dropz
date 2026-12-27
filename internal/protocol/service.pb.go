@@ -24,7 +24,7 @@ var File_service_proto protoreflect.FileDescriptor
 
 const file_service_proto_rawDesc = "" +
 	"\n" +
-	"\rservice.proto\x12\x05dropz\x1a\vgopro.proto\x1a\vvideo.proto\x1a\fconfig.proto\x1a\fcommon.proto2\xe1\x15\n" +
+	"\rservice.proto\x12\x05dropz\x1a\vgopro.proto\x1a\vvideo.proto\x1a\fconfig.proto\x1a\fcommon.proto2\xcf\x13\n" +
 	"\fDropzService\x12_\n" +
 	"\x14GetDiscoveredCameras\x12\".dropz.GetDiscoveredCamerasRequest\x1a#.dropz.GetDiscoveredCamerasResponse\x12c\n" +
 	"\x16WatchDiscoveredCameras\x12\".dropz.GetDiscoveredCamerasRequest\x1a#.dropz.GetDiscoveredCamerasResponse0\x01\x12V\n" +
@@ -47,9 +47,7 @@ const file_service_proto_rawDesc = "" +
 	"\tGetGroups\x12\x17.dropz.GetGroupsRequest\x1a\x18.dropz.GetGroupsResponse\x126\n" +
 	"\vCreateGroup\x12\x19.dropz.CreateGroupRequest\x1a\f.dropz.Group\x126\n" +
 	"\vUpdateGroup\x12\x19.dropz.UpdateGroupRequest\x1a\f.dropz.Group\x12B\n" +
-	"\vDeleteGroup\x12\x19.dropz.DeleteGroupRequest\x1a\x18.dropz.OperationResponse\x12>\n" +
-	"\tLoadGroup\x12\x17.dropz.LoadGroupRequest\x1a\x18.dropz.LoadGroupResponse\x12D\n" +
-	"\x12SaveManagedAsGroup\x12 .dropz.SaveManagedAsGroupRequest\x1a\f.dropz.Group\x12P\n" +
+	"\vDeleteGroup\x12\x19.dropz.DeleteGroupRequest\x1a\x18.dropz.OperationResponse\x12P\n" +
 	"\x12MoveCamerasToGroup\x12 .dropz.MoveCamerasToGroupRequest\x1a\x18.dropz.GetGroupsResponse\x12D\n" +
 	"\fSetGroupSync\x12\x1a.dropz.SetGroupSyncRequest\x1a\x18.dropz.GetGroupsResponse\x12>\n" +
 	"\tGetVideos\x12\x17.dropz.GetVideosRequest\x1a\x18.dropz.GetVideosResponse\x12V\n" +
@@ -60,10 +58,7 @@ const file_service_proto_rawDesc = "" +
 	"\fPreviewMedia\x12\x1a.dropz.PreviewMediaRequest\x1a\x1b.dropz.PreviewMediaResponse\x12G\n" +
 	"\fPreviewVideo\x12\x1a.dropz.PreviewVideoRequest\x1a\x1b.dropz.PreviewVideoResponse\x12V\n" +
 	"\x11SetPreviewSession\x12\x1f.dropz.SetPreviewSessionRequest\x1a .dropz.SetPreviewSessionResponse\x12>\n" +
-	"\tGetConfig\x12\x17.dropz.GetConfigRequest\x1a\x18.dropz.GetConfigResponse\x12G\n" +
-	"\fUpdateConfig\x12\x1a.dropz.UpdateConfigRequest\x1a\x1b.dropz.UpdateConfigResponse\x12A\n" +
-	"\n" +
-	"GetSetting\x12\x18.dropz.GetSettingRequest\x1a\x19.dropz.GetSettingResponse\x12;\n" +
+	"\tGetConfig\x12\x17.dropz.GetConfigRequest\x1a\x18.dropz.GetConfigResponse\x12;\n" +
 	"\rUpdateSetting\x12\x1b.dropz.UpdateSettingRequest\x1a\r.dropz.Config\x129\n" +
 	"\fResetSetting\x12\x1a.dropz.ResetSettingRequest\x1a\r.dropz.ConfigB*Z(github.com/dropz/dropz/internal/protocolb\x06proto3"
 
@@ -85,52 +80,45 @@ var file_service_proto_goTypes = []any{
 	(*CreateGroupRequest)(nil),           // 14: dropz.CreateGroupRequest
 	(*UpdateGroupRequest)(nil),           // 15: dropz.UpdateGroupRequest
 	(*DeleteGroupRequest)(nil),           // 16: dropz.DeleteGroupRequest
-	(*LoadGroupRequest)(nil),             // 17: dropz.LoadGroupRequest
-	(*SaveManagedAsGroupRequest)(nil),    // 18: dropz.SaveManagedAsGroupRequest
-	(*MoveCamerasToGroupRequest)(nil),    // 19: dropz.MoveCamerasToGroupRequest
-	(*SetGroupSyncRequest)(nil),          // 20: dropz.SetGroupSyncRequest
-	(*GetVideosRequest)(nil),             // 21: dropz.GetVideosRequest
-	(*GetVideoKeyframesRequest)(nil),     // 22: dropz.GetVideoKeyframesRequest
-	(*TrimVideoRequest)(nil),             // 23: dropz.TrimVideoRequest
-	(*GetCameraMediaRequest)(nil),        // 24: dropz.GetCameraMediaRequest
-	(*RequestMediaDownloadRequest)(nil),  // 25: dropz.RequestMediaDownloadRequest
-	(*PreviewMediaRequest)(nil),          // 26: dropz.PreviewMediaRequest
-	(*PreviewVideoRequest)(nil),          // 27: dropz.PreviewVideoRequest
-	(*SetPreviewSessionRequest)(nil),     // 28: dropz.SetPreviewSessionRequest
-	(*GetConfigRequest)(nil),             // 29: dropz.GetConfigRequest
-	(*UpdateConfigRequest)(nil),          // 30: dropz.UpdateConfigRequest
-	(*GetSettingRequest)(nil),            // 31: dropz.GetSettingRequest
-	(*UpdateSettingRequest)(nil),         // 32: dropz.UpdateSettingRequest
-	(*ResetSettingRequest)(nil),          // 33: dropz.ResetSettingRequest
-	(*GetDiscoveredCamerasResponse)(nil), // 34: dropz.GetDiscoveredCamerasResponse
-	(*GetManagedCamerasResponse)(nil),    // 35: dropz.GetManagedCamerasResponse
-	(*ManageCameraResponse)(nil),         // 36: dropz.ManageCameraResponse
-	(*UnmanageCameraResponse)(nil),       // 37: dropz.UnmanageCameraResponse
-	(*PairCameraResponse)(nil),           // 38: dropz.PairCameraResponse
-	(*ForgetCameraResponse)(nil),         // 39: dropz.ForgetCameraResponse
-	(*GetCameraSettingsResponse)(nil),    // 40: dropz.GetCameraSettingsResponse
-	(*ApplyCameraSettingsResponse)(nil),  // 41: dropz.ApplyCameraSettingsResponse
-	(*GetSyncQueueResponse)(nil),         // 42: dropz.GetSyncQueueResponse
-	(*ForceSyncResponse)(nil),            // 43: dropz.ForceSyncResponse
-	(*CancelSyncResponse)(nil),           // 44: dropz.CancelSyncResponse
-	(*GetSyncHistoryResponse)(nil),       // 45: dropz.GetSyncHistoryResponse
-	(*SetCameraAliasResponse)(nil),       // 46: dropz.SetCameraAliasResponse
-	(*GetGroupsResponse)(nil),            // 47: dropz.GetGroupsResponse
-	(*Group)(nil),                        // 48: dropz.Group
-	(*OperationResponse)(nil),            // 49: dropz.OperationResponse
-	(*LoadGroupResponse)(nil),            // 50: dropz.LoadGroupResponse
-	(*GetVideosResponse)(nil),            // 51: dropz.GetVideosResponse
-	(*GetVideoKeyframesResponse)(nil),    // 52: dropz.GetVideoKeyframesResponse
-	(*TrimVideoResponse)(nil),            // 53: dropz.TrimVideoResponse
-	(*GetCameraMediaResponse)(nil),       // 54: dropz.GetCameraMediaResponse
-	(*RequestMediaDownloadResponse)(nil), // 55: dropz.RequestMediaDownloadResponse
-	(*PreviewMediaResponse)(nil),         // 56: dropz.PreviewMediaResponse
-	(*PreviewVideoResponse)(nil),         // 57: dropz.PreviewVideoResponse
-	(*SetPreviewSessionResponse)(nil),    // 58: dropz.SetPreviewSessionResponse
-	(*GetConfigResponse)(nil),            // 59: dropz.GetConfigResponse
-	(*UpdateConfigResponse)(nil),         // 60: dropz.UpdateConfigResponse
-	(*GetSettingResponse)(nil),           // 61: dropz.GetSettingResponse
-	(*Config)(nil),                       // 62: dropz.Config
+	(*MoveCamerasToGroupRequest)(nil),    // 17: dropz.MoveCamerasToGroupRequest
+	(*SetGroupSyncRequest)(nil),          // 18: dropz.SetGroupSyncRequest
+	(*GetVideosRequest)(nil),             // 19: dropz.GetVideosRequest
+	(*GetVideoKeyframesRequest)(nil),     // 20: dropz.GetVideoKeyframesRequest
+	(*TrimVideoRequest)(nil),             // 21: dropz.TrimVideoRequest
+	(*GetCameraMediaRequest)(nil),        // 22: dropz.GetCameraMediaRequest
+	(*RequestMediaDownloadRequest)(nil),  // 23: dropz.RequestMediaDownloadRequest
+	(*PreviewMediaRequest)(nil),          // 24: dropz.PreviewMediaRequest
+	(*PreviewVideoRequest)(nil),          // 25: dropz.PreviewVideoRequest
+	(*SetPreviewSessionRequest)(nil),     // 26: dropz.SetPreviewSessionRequest
+	(*GetConfigRequest)(nil),             // 27: dropz.GetConfigRequest
+	(*UpdateSettingRequest)(nil),         // 28: dropz.UpdateSettingRequest
+	(*ResetSettingRequest)(nil),          // 29: dropz.ResetSettingRequest
+	(*GetDiscoveredCamerasResponse)(nil), // 30: dropz.GetDiscoveredCamerasResponse
+	(*GetManagedCamerasResponse)(nil),    // 31: dropz.GetManagedCamerasResponse
+	(*ManageCameraResponse)(nil),         // 32: dropz.ManageCameraResponse
+	(*UnmanageCameraResponse)(nil),       // 33: dropz.UnmanageCameraResponse
+	(*PairCameraResponse)(nil),           // 34: dropz.PairCameraResponse
+	(*ForgetCameraResponse)(nil),         // 35: dropz.ForgetCameraResponse
+	(*GetCameraSettingsResponse)(nil),    // 36: dropz.GetCameraSettingsResponse
+	(*ApplyCameraSettingsResponse)(nil),  // 37: dropz.ApplyCameraSettingsResponse
+	(*GetSyncQueueResponse)(nil),         // 38: dropz.GetSyncQueueResponse
+	(*ForceSyncResponse)(nil),            // 39: dropz.ForceSyncResponse
+	(*CancelSyncResponse)(nil),           // 40: dropz.CancelSyncResponse
+	(*GetSyncHistoryResponse)(nil),       // 41: dropz.GetSyncHistoryResponse
+	(*SetCameraAliasResponse)(nil),       // 42: dropz.SetCameraAliasResponse
+	(*GetGroupsResponse)(nil),            // 43: dropz.GetGroupsResponse
+	(*Group)(nil),                        // 44: dropz.Group
+	(*OperationResponse)(nil),            // 45: dropz.OperationResponse
+	(*GetVideosResponse)(nil),            // 46: dropz.GetVideosResponse
+	(*GetVideoKeyframesResponse)(nil),    // 47: dropz.GetVideoKeyframesResponse
+	(*TrimVideoResponse)(nil),            // 48: dropz.TrimVideoResponse
+	(*GetCameraMediaResponse)(nil),       // 49: dropz.GetCameraMediaResponse
+	(*RequestMediaDownloadResponse)(nil), // 50: dropz.RequestMediaDownloadResponse
+	(*PreviewMediaResponse)(nil),         // 51: dropz.PreviewMediaResponse
+	(*PreviewVideoResponse)(nil),         // 52: dropz.PreviewVideoResponse
+	(*SetPreviewSessionResponse)(nil),    // 53: dropz.SetPreviewSessionResponse
+	(*GetConfigResponse)(nil),            // 54: dropz.GetConfigResponse
+	(*Config)(nil),                       // 55: dropz.Config
 }
 var file_service_proto_depIdxs = []int32{
 	0,  // 0: dropz.DropzService.GetDiscoveredCameras:input_type -> dropz.GetDiscoveredCamerasRequest
@@ -153,62 +141,54 @@ var file_service_proto_depIdxs = []int32{
 	14, // 17: dropz.DropzService.CreateGroup:input_type -> dropz.CreateGroupRequest
 	15, // 18: dropz.DropzService.UpdateGroup:input_type -> dropz.UpdateGroupRequest
 	16, // 19: dropz.DropzService.DeleteGroup:input_type -> dropz.DeleteGroupRequest
-	17, // 20: dropz.DropzService.LoadGroup:input_type -> dropz.LoadGroupRequest
-	18, // 21: dropz.DropzService.SaveManagedAsGroup:input_type -> dropz.SaveManagedAsGroupRequest
-	19, // 22: dropz.DropzService.MoveCamerasToGroup:input_type -> dropz.MoveCamerasToGroupRequest
-	20, // 23: dropz.DropzService.SetGroupSync:input_type -> dropz.SetGroupSyncRequest
-	21, // 24: dropz.DropzService.GetVideos:input_type -> dropz.GetVideosRequest
-	22, // 25: dropz.DropzService.GetVideoKeyframes:input_type -> dropz.GetVideoKeyframesRequest
-	23, // 26: dropz.DropzService.TrimVideo:input_type -> dropz.TrimVideoRequest
-	24, // 27: dropz.DropzService.GetCameraMedia:input_type -> dropz.GetCameraMediaRequest
-	25, // 28: dropz.DropzService.RequestMediaDownload:input_type -> dropz.RequestMediaDownloadRequest
-	26, // 29: dropz.DropzService.PreviewMedia:input_type -> dropz.PreviewMediaRequest
-	27, // 30: dropz.DropzService.PreviewVideo:input_type -> dropz.PreviewVideoRequest
-	28, // 31: dropz.DropzService.SetPreviewSession:input_type -> dropz.SetPreviewSessionRequest
-	29, // 32: dropz.DropzService.GetConfig:input_type -> dropz.GetConfigRequest
-	30, // 33: dropz.DropzService.UpdateConfig:input_type -> dropz.UpdateConfigRequest
-	31, // 34: dropz.DropzService.GetSetting:input_type -> dropz.GetSettingRequest
-	32, // 35: dropz.DropzService.UpdateSetting:input_type -> dropz.UpdateSettingRequest
-	33, // 36: dropz.DropzService.ResetSetting:input_type -> dropz.ResetSettingRequest
-	34, // 37: dropz.DropzService.GetDiscoveredCameras:output_type -> dropz.GetDiscoveredCamerasResponse
-	34, // 38: dropz.DropzService.WatchDiscoveredCameras:output_type -> dropz.GetDiscoveredCamerasResponse
-	35, // 39: dropz.DropzService.GetManagedCameras:output_type -> dropz.GetManagedCamerasResponse
-	35, // 40: dropz.DropzService.WatchManagedCameras:output_type -> dropz.GetManagedCamerasResponse
-	36, // 41: dropz.DropzService.ManageCamera:output_type -> dropz.ManageCameraResponse
-	37, // 42: dropz.DropzService.UnmanageCamera:output_type -> dropz.UnmanageCameraResponse
-	38, // 43: dropz.DropzService.PairCamera:output_type -> dropz.PairCameraResponse
-	39, // 44: dropz.DropzService.ForgetCamera:output_type -> dropz.ForgetCameraResponse
-	40, // 45: dropz.DropzService.GetCameraSettings:output_type -> dropz.GetCameraSettingsResponse
-	41, // 46: dropz.DropzService.ApplyCameraSettings:output_type -> dropz.ApplyCameraSettingsResponse
-	42, // 47: dropz.DropzService.GetSyncQueue:output_type -> dropz.GetSyncQueueResponse
-	42, // 48: dropz.DropzService.WatchSyncQueue:output_type -> dropz.GetSyncQueueResponse
-	43, // 49: dropz.DropzService.ForceSync:output_type -> dropz.ForceSyncResponse
-	44, // 50: dropz.DropzService.CancelSync:output_type -> dropz.CancelSyncResponse
-	45, // 51: dropz.DropzService.GetSyncHistory:output_type -> dropz.GetSyncHistoryResponse
-	46, // 52: dropz.DropzService.SetCameraAlias:output_type -> dropz.SetCameraAliasResponse
-	47, // 53: dropz.DropzService.GetGroups:output_type -> dropz.GetGroupsResponse
-	48, // 54: dropz.DropzService.CreateGroup:output_type -> dropz.Group
-	48, // 55: dropz.DropzService.UpdateGroup:output_type -> dropz.Group
-	49, // 56: dropz.DropzService.DeleteGroup:output_type -> dropz.OperationResponse
-	50, // 57: dropz.DropzService.LoadGroup:output_type -> dropz.LoadGroupResponse
-	48, // 58: dropz.DropzService.SaveManagedAsGroup:output_type -> dropz.Group
-	47, // 59: dropz.DropzService.MoveCamerasToGroup:output_type -> dropz.GetGroupsResponse
-	47, // 60: dropz.DropzService.SetGroupSync:output_type -> dropz.GetGroupsResponse
-	51, // 61: dropz.DropzService.GetVideos:output_type -> dropz.GetVideosResponse
-	52, // 62: dropz.DropzService.GetVideoKeyframes:output_type -> dropz.GetVideoKeyframesResponse
-	53, // 63: dropz.DropzService.TrimVideo:output_type -> dropz.TrimVideoResponse
-	54, // 64: dropz.DropzService.GetCameraMedia:output_type -> dropz.GetCameraMediaResponse
-	55, // 65: dropz.DropzService.RequestMediaDownload:output_type -> dropz.RequestMediaDownloadResponse
-	56, // 66: dropz.DropzService.PreviewMedia:output_type -> dropz.PreviewMediaResponse
-	57, // 67: dropz.DropzService.PreviewVideo:output_type -> dropz.PreviewVideoResponse
-	58, // 68: dropz.DropzService.SetPreviewSession:output_type -> dropz.SetPreviewSessionResponse
-	59, // 69: dropz.DropzService.GetConfig:output_type -> dropz.GetConfigResponse
-	60, // 70: dropz.DropzService.UpdateConfig:output_type -> dropz.UpdateConfigResponse
-	61, // 71: dropz.DropzService.GetSetting:output_type -> dropz.GetSettingResponse
-	62, // 72: dropz.DropzService.UpdateSetting:output_type -> dropz.Config
-	62, // 73: dropz.DropzService.ResetSetting:output_type -> dropz.Config
-	37, // [37:74] is the sub-list for method output_type
-	0,  // [0:37] is the sub-list for method input_type
+	17, // 20: dropz.DropzService.MoveCamerasToGroup:input_type -> dropz.MoveCamerasToGroupRequest
+	18, // 21: dropz.DropzService.SetGroupSync:input_type -> dropz.SetGroupSyncRequest
+	19, // 22: dropz.DropzService.GetVideos:input_type -> dropz.GetVideosRequest
+	20, // 23: dropz.DropzService.GetVideoKeyframes:input_type -> dropz.GetVideoKeyframesRequest
+	21, // 24: dropz.DropzService.TrimVideo:input_type -> dropz.TrimVideoRequest
+	22, // 25: dropz.DropzService.GetCameraMedia:input_type -> dropz.GetCameraMediaRequest
+	23, // 26: dropz.DropzService.RequestMediaDownload:input_type -> dropz.RequestMediaDownloadRequest
+	24, // 27: dropz.DropzService.PreviewMedia:input_type -> dropz.PreviewMediaRequest
+	25, // 28: dropz.DropzService.PreviewVideo:input_type -> dropz.PreviewVideoRequest
+	26, // 29: dropz.DropzService.SetPreviewSession:input_type -> dropz.SetPreviewSessionRequest
+	27, // 30: dropz.DropzService.GetConfig:input_type -> dropz.GetConfigRequest
+	28, // 31: dropz.DropzService.UpdateSetting:input_type -> dropz.UpdateSettingRequest
+	29, // 32: dropz.DropzService.ResetSetting:input_type -> dropz.ResetSettingRequest
+	30, // 33: dropz.DropzService.GetDiscoveredCameras:output_type -> dropz.GetDiscoveredCamerasResponse
+	30, // 34: dropz.DropzService.WatchDiscoveredCameras:output_type -> dropz.GetDiscoveredCamerasResponse
+	31, // 35: dropz.DropzService.GetManagedCameras:output_type -> dropz.GetManagedCamerasResponse
+	31, // 36: dropz.DropzService.WatchManagedCameras:output_type -> dropz.GetManagedCamerasResponse
+	32, // 37: dropz.DropzService.ManageCamera:output_type -> dropz.ManageCameraResponse
+	33, // 38: dropz.DropzService.UnmanageCamera:output_type -> dropz.UnmanageCameraResponse
+	34, // 39: dropz.DropzService.PairCamera:output_type -> dropz.PairCameraResponse
+	35, // 40: dropz.DropzService.ForgetCamera:output_type -> dropz.ForgetCameraResponse
+	36, // 41: dropz.DropzService.GetCameraSettings:output_type -> dropz.GetCameraSettingsResponse
+	37, // 42: dropz.DropzService.ApplyCameraSettings:output_type -> dropz.ApplyCameraSettingsResponse
+	38, // 43: dropz.DropzService.GetSyncQueue:output_type -> dropz.GetSyncQueueResponse
+	38, // 44: dropz.DropzService.WatchSyncQueue:output_type -> dropz.GetSyncQueueResponse
+	39, // 45: dropz.DropzService.ForceSync:output_type -> dropz.ForceSyncResponse
+	40, // 46: dropz.DropzService.CancelSync:output_type -> dropz.CancelSyncResponse
+	41, // 47: dropz.DropzService.GetSyncHistory:output_type -> dropz.GetSyncHistoryResponse
+	42, // 48: dropz.DropzService.SetCameraAlias:output_type -> dropz.SetCameraAliasResponse
+	43, // 49: dropz.DropzService.GetGroups:output_type -> dropz.GetGroupsResponse
+	44, // 50: dropz.DropzService.CreateGroup:output_type -> dropz.Group
+	44, // 51: dropz.DropzService.UpdateGroup:output_type -> dropz.Group
+	45, // 52: dropz.DropzService.DeleteGroup:output_type -> dropz.OperationResponse
+	43, // 53: dropz.DropzService.MoveCamerasToGroup:output_type -> dropz.GetGroupsResponse
+	43, // 54: dropz.DropzService.SetGroupSync:output_type -> dropz.GetGroupsResponse
+	46, // 55: dropz.DropzService.GetVideos:output_type -> dropz.GetVideosResponse
+	47, // 56: dropz.DropzService.GetVideoKeyframes:output_type -> dropz.GetVideoKeyframesResponse
+	48, // 57: dropz.DropzService.TrimVideo:output_type -> dropz.TrimVideoResponse
+	49, // 58: dropz.DropzService.GetCameraMedia:output_type -> dropz.GetCameraMediaResponse
+	50, // 59: dropz.DropzService.RequestMediaDownload:output_type -> dropz.RequestMediaDownloadResponse
+	51, // 60: dropz.DropzService.PreviewMedia:output_type -> dropz.PreviewMediaResponse
+	52, // 61: dropz.DropzService.PreviewVideo:output_type -> dropz.PreviewVideoResponse
+	53, // 62: dropz.DropzService.SetPreviewSession:output_type -> dropz.SetPreviewSessionResponse
+	54, // 63: dropz.DropzService.GetConfig:output_type -> dropz.GetConfigResponse
+	55, // 64: dropz.DropzService.UpdateSetting:output_type -> dropz.Config
+	55, // 65: dropz.DropzService.ResetSetting:output_type -> dropz.Config
+	33, // [33:66] is the sub-list for method output_type
+	0,  // [0:33] is the sub-list for method input_type
 	0,  // [0:0] is the sub-list for extension type_name
 	0,  // [0:0] is the sub-list for extension extendee
 	0,  // [0:0] is the sub-list for field type_name

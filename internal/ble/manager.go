@@ -102,6 +102,9 @@ type Manager struct {
 	// teardown for that camera, and letting a fresh attempt interleave with
 	// it hands callers a connection the late teardown then destroys.
 	parkedConnects map[string]struct{}
+
+	// Whether a full connect may set the camera clock
+	setClock func() bool
 }
 
 // isParked reports whether a watchdog-abandoned connect still owns the address.
@@ -186,6 +189,7 @@ func NewManager(adapter *bluetooth.Adapter, log *slog.Logger) *Manager {
 		sessions:          make(map[string]bool),
 		connectAborts:     make(map[string]int),
 		parkedConnects:    make(map[string]struct{}),
+		setClock:          func() bool { return true },
 		log:               log.With("component", "ble"),
 	}
 	if adapter != nil {
@@ -296,4 +300,10 @@ func (m *Manager) Stop() error {
 
 	m.log.Debug("BLE manager stopped")
 	return nil
+}
+
+// SetClockPolicy decides, at each full connect, whether to set the camera's
+// clock. Call before the first connect.
+func (m *Manager) SetClockPolicy(allowed func() bool) {
+	m.setClock = allowed
 }

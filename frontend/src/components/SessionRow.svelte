@@ -59,7 +59,7 @@
       requestMediaDownload(session.cameraId, missing).catch(err => addToast(err.message || 'Retry failed', 'error'));
       return;
     }
-    addToSyncQueue(device.macAddress);
+    addToSyncQueue(device.id);
   }
 </script>
 

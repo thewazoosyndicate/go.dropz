@@ -10,7 +10,6 @@
   import { loadConfig, loadGroups } from './lib/grpc/actions.js';
   import { setServiceRunning } from './lib/stores/connection.svelte.js';
   import { addLog } from './lib/stores/ui.svelte.js';
-  import { cleanupStaleDevices } from './lib/stores/devices.svelte.js';
 
   const { ipcRenderer } = window.require('electron');
 
@@ -54,12 +53,8 @@
     loadGroups();
   });
 
-  // Cleanup stale devices every 30s
-  const cleanupInterval = setInterval(() => cleanupStaleDevices(), 30000);
-
   // Cleanup on window close
   window.addEventListener('beforeunload', () => {
-    clearInterval(cleanupInterval);
     cancelAllStreams();
   });
 </script>

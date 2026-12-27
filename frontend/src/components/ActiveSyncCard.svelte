@@ -51,9 +51,9 @@
       {#if running}{totals || entry.currentOperation}{:else}{position === 1 ? 'Next in line' : `In line, #${position}`}{/if}
     </span>
     {#if running}
-      <Button variant="danger-outline" size="sm" onclick={() => cancelSync(device.macAddress)}>Cancel</Button>
+      <Button variant="danger-outline" size="sm" onclick={() => cancelSync(device.id)}>Cancel</Button>
     {:else}
-      <Button size="sm" onclick={() => cancelSync(device.macAddress)}>Remove</Button>
+      <Button size="sm" onclick={() => cancelSync(device.id)}>Remove</Button>
     {/if}
   </div>
 

@@ -1,7 +1,8 @@
-// Device stores — discovered and managed cameras keyed by MAC address
+// Device stores: discovered and managed cameras by camera ID. Not by BLE
+// address, which macOS rotates.
 let discoveredDevices = $state({});
 let managedDevices = $state({});
-let allDevices = $state({});
+let allDevices = $derived({ ...discoveredDevices, ...managedDevices });
 let pairingInProgress = $state({});
 
 export function getDiscoveredDevices() { return discoveredDevices; }
@@ -32,55 +33,36 @@ export function factoryName(device) {
 }
 
 export function findDeviceById(id) {
-  return Object.values(allDevices).find(d => d.id === id) || null;
+  return allDevices[id] || null;
 }
 
-export function updateDevice(device) {
-  if (!device?.macAddress) return;
-  allDevices[device.macAddress] = device;
+function inManagedPool(device) {
+  // Mirrors the backend. Reachability must not decide membership: a managed
+  // camera that is asleep stays on its card as "unreachable".
+  return device.isPaired && device.isManaged;
+}
 
-  // Pool membership mirrors the backend (InManagedPool): paired + managed.
-  // Reachability must not decide membership; a managed camera that is
-  // asleep or briefly out of range stays on its card as "unreachable".
-  const inManagedPool = device.isPaired && device.isManaged;
-
-  if (inManagedPool) {
-    managedDevices[device.macAddress] = device;
-    delete discoveredDevices[device.macAddress];
+// A stream snapshot is the whole pool: a camera missing from it left.
+export function setPool(managed, devices) {
+  const pool = Object.fromEntries(devices.map(d => [d.id, d]));
+  if (managed) {
+    managedDevices = pool;
+    for (const id in pool) delete discoveredDevices[id];
   } else {
-    discoveredDevices[device.macAddress] = device;
-    delete managedDevices[device.macAddress];
+    discoveredDevices = pool;
+    for (const id in pool) delete managedDevices[id];
   }
 }
 
-export function removeDevice(mac) {
-  delete allDevices[mac];
-  delete discoveredDevices[mac];
-  delete managedDevices[mac];
-  delete pairingInProgress[mac];
+// One camera, from an action's response; the next snapshot confirms it.
+export function updateDevice(device) {
+  if (!device?.id) return;
+  const [to, from] = inManagedPool(device) ? [managedDevices, discoveredDevices] : [discoveredDevices, managedDevices];
+  to[device.id] = device;
+  delete from[device.id];
 }
 
-export function setPairingInProgress(mac, value) {
-  if (value) pairingInProgress[mac] = true;
-  else delete pairingInProgress[mac];
-}
-
-export function cleanupStaleDevices(timeoutMs = 30000) {
-  const now = Date.now();
-  for (const mac in allDevices) {
-    const device = allDevices[mac];
-    const lastSeen = device.lastSeen ? new Date(device.lastSeen).getTime() : 0;
-    if (now - lastSeen <= timeoutMs) continue;
-
-    if (device.isManaged && device.isPaired) {
-      // Keep managed devices but mark unreachable
-      device.isReachable = false;
-      device.rssi = -100;
-      allDevices[mac] = { ...device };
-      delete discoveredDevices[mac];
-      // Keep in managedDevices so card shows as unreachable
-    } else {
-      removeDevice(mac);
-    }
-  }
+export function setPairingInProgress(id, value) {
+  if (value) pairingInProgress[id] = true;
+  else delete pairingInProgress[id];
 }

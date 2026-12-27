@@ -13,19 +13,27 @@ import (
 
 const pairingTimeout = 30 * time.Second
 
+// bleClient is what pairing needs from ble.Manager; an interface so tests run
+// without a radio.
+type bleClient interface {
+	AcquireSession(macAddress string, timeout time.Duration) (func(), error)
+	ConnectForPairing(macAddress string) error
+	DisconnectQuietly(macAddress string) error
+}
+
 type Manager struct {
 	db           *store.Store
-	ble          *ble.Manager
+	ble          bleClient
 	log          *slog.Logger
 	ctx          context.Context
 	bleOperation ble.Operation
 	notifier     func()
 }
 
-func NewManager(ctx context.Context, db *store.Store, ble *ble.Manager, log *slog.Logger, bleOperation ble.Operation, notifier func()) *Manager {
+func NewManager(ctx context.Context, db *store.Store, bleManager bleClient, log *slog.Logger, bleOperation ble.Operation, notifier func()) *Manager {
 	return &Manager{
 		db:           db,
-		ble:          ble,
+		ble:          bleManager,
 		log:          log.With("component", "pairing"),
 		ctx:          ctx,
 		bleOperation: bleOperation,

@@ -45,9 +45,8 @@ const (
 	CmdSetThirdPartyInfo = 0x50 // SET_THIRD_PARTY_CLIENT_INFO per OpenGoPro id_tables
 
 	// Query IDs
-	QueryGetStatus               = 0x13
-	QueryRegisterStatusUpdates   = 0x53
-	QueryUnregisterStatusUpdates = 0x73
+	QueryGetStatus             = 0x13
+	QueryRegisterStatusUpdates = 0x53
 
 	// Async notification IDs (unsolicited push from camera)
 	AsyncStatusNotification = 0x93
@@ -65,13 +64,9 @@ const (
 
 const (
 	// Connection and Discovery Timeouts
-	ServiceDiscoveryTimeout = 10 * time.Second
 	ServiceDiscoveryRetries = 3
 	PostConnectDelay        = 500 * time.Millisecond // Connection stabilization delay
 	ScanToConnectDelay      = 200 * time.Millisecond // Delay after stopping scan before connecting
-	CharDiscoveryTimeout    = 5 * time.Second
-	PairingTimeout          = 15 * time.Second
-	CameraReadyTimeout      = 10 * time.Second
 
 	// ConnectWatchdog bounds one whole GATT setup: connect, discovery and
 	// subscriptions.

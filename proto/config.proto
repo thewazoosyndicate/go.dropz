@@ -40,32 +40,6 @@ message GetConfigResponse {
   Config config = 1;
 }
 
-// Request to update configuration
-message UpdateConfigRequest {
-  Config config = 1;
-}
-
-// Response for update configuration request
-message UpdateConfigResponse {
-  bool success = 1;
-  string message = 2;
-  Config config = 3;
-}
-
-// Request to get a specific setting
-message GetSettingRequest {
-  string setting_name = 1;
-}
-
-// Response with a specific setting value
-message GetSettingResponse {
-  oneof value {
-    bool bool_value = 1;
-    int32 int_value = 2;
-    string string_value = 3;
-  }
-}
-
 // Request to update a specific setting
 message UpdateSettingRequest {
   string setting_name = 1;

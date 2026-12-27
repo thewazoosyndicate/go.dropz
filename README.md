@@ -38,7 +38,6 @@ cd frontend && npm start
 -log-level      trace, debug, info, warn, error (default: info)
 -log-format     text or json (default: text; Electron uses json)
 -server-addr    gRPC listen address (default: 127.0.0.1:50051)
--pair-mode      Enable automatic pairing (default: true)
 -sync-enabled   Enable automatic sync (default: true)
 -version        Show version and exit
 ```
@@ -71,7 +70,7 @@ with a thumbnail and, when the source has a proxy, its own preview.
 The original is never modified.
 ## Groups
 
-A group is the day's rig. Cameras belong to at most one group and stay
+A group is the set of cameras in use that day. Cameras belong to at most one group and stay
 managed whatever the group does; the Cameras tab shows one section per
 group, paused groups after active ones, ungrouped cameras last.
 
@@ -79,7 +78,7 @@ group, paused groups after active ones, ungrouped cameras last.
 Pause auto-sync        Members stay visible, get no status checks and no
                        auto-sync; a manual Sync still runs
 Use only this group    Resumes this group and pauses every other one:
-                       the rig switch, without unmanaging anything
+                       the group switch, without unmanaging anything
 Add cameras in range   Pulls every managed camera that is switched on
                        nearby into the group
 New group              From cameras in range, from all managed, or empty

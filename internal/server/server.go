@@ -39,8 +39,6 @@ type Manager interface {
 	CreateGroup(name string, cameraIDs []string) (*model.Group, error)
 	UpdateGroup(groupID, name string, cameraIDs []string) (*model.Group, error)
 	DeleteGroup(groupID string) error
-	LoadGroup(groupID string) error
-	SaveManagedAsGroup(name string) (*model.Group, error)
 	MoveCamerasToGroup(cameraIDs []string, groupID string) ([]*model.Group, error)
 	SetGroupSync(groupID string, paused, exclusive bool) ([]*model.Group, error)
 	// Media browser
@@ -59,13 +57,16 @@ type Manager interface {
 	ApplyGroupSettings(groupID string, changes map[int32]int64) ([]model.GroupSettingsResult, error)
 	// Config
 	GetConfig() model.Config
-	UpdateConfig(config model.Config) error
-	GetSetting(settingName string) (interface{}, error)
 	UpdateSetting(settingName string, value interface{}) (model.Config, error)
 	ResetSetting(settingName string) (model.Config, error)
 	// Notifications
 	SetNotifier(notifier func())
 }
+
+const (
+	drainTimeout   = 5 * time.Second
+	updateCoalesce = 250 * time.Millisecond
+)
 
 // rpcError maps domain errors to gRPC status codes.
 func rpcError(err error) error {
@@ -79,14 +80,6 @@ func rpcError(err error) error {
 	}
 }
 
-// streamEntry tracks a single gRPC stream and its done channel
-type streamEntry struct {
-	stream grpc.ServerStream
-	kind   string // discovered|managed|sync_queue
-	done   chan bool
-	send   func(heartbeat bool) error // sends either data or heartbeat
-}
-
 // DropzServer implements the DropzService gRPC service
 type DropzServer struct {
 	protocol.UnimplementedDropzServiceServer
@@ -94,28 +87,28 @@ type DropzServer struct {
 	log     *slog.Logger
 	server  *grpc.Server
 
-	// All streams tracked uniformly
-	streams     []*streamEntry
-	streamMutex sync.RWMutex
+	// One wake-up channel per open Watch stream
+	watchers   map[chan struct{}]struct{}
+	watchersMu sync.Mutex
 
-	// Internal state management
-	heartbeatInterval   time.Duration
-	streamUpdateChannel chan struct{}
-	ctx                 context.Context
-	cancel              context.CancelFunc
-	wg                  sync.WaitGroup
+	heartbeatInterval time.Duration
+	updates           chan struct{}
+	ctx               context.Context
+	cancel            context.CancelFunc
+	wg                sync.WaitGroup
 }
 
 // NewDropzServer creates a new DropzServer
 func NewDropzServer(manager Manager, log *slog.Logger) *DropzServer {
 	ctx, cancel := context.WithCancel(context.Background())
 	return &DropzServer{
-		manager:             manager,
-		log:                 log.With("component", "server"),
-		heartbeatInterval:   10 * time.Second,
-		streamUpdateChannel: make(chan struct{}, 10),
-		ctx:                 ctx,
-		cancel:              cancel,
+		manager:           manager,
+		log:               log.With("component", "server"),
+		watchers:          make(map[chan struct{}]struct{}),
+		heartbeatInterval: 10 * time.Second,
+		updates:           make(chan struct{}, 1),
+		ctx:               ctx,
+		cancel:            cancel,
 	}
 }
 
@@ -206,12 +199,9 @@ func (s *DropzServer) Serve(listener net.Listener) {
 
 	s.log.Info("gRPC server started", "address", address)
 
-	s.wg.Add(2)
-	go s.streamUpdateHandler()
-	go s.heartbeatSender()
-
 	// Tracked in wg so a Serve error cannot log after the shutdown line
-	s.wg.Add(1)
+	s.wg.Add(2)
+	go s.broadcastUpdates()
 	go func() {
 		defer s.wg.Done()
 		if err := s.server.Serve(listener); err != nil {
@@ -220,166 +210,87 @@ func (s *DropzServer) Serve(listener net.Listener) {
 	}()
 }
 
-// Stop stops the gRPC server
+// Stop drains running RPCs, then drops whatever does not drain: a client that
+// stopped reading must not hold up the camera teardown that follows.
 func (s *DropzServer) Stop() {
 	s.cancel()
-
-	s.streamMutex.Lock()
-	closed := len(s.streams)
-	for _, entry := range s.streams {
-		close(entry.done)
-	}
-	s.streams = nil
-	s.streamMutex.Unlock()
-
 	if s.server != nil {
+		force := time.AfterFunc(drainTimeout, s.server.Stop)
 		s.server.GracefulStop()
+		force.Stop()
 	}
-
 	s.wg.Wait()
-	s.log.Info("gRPC server stopped", "streams_closed", closed)
+	s.log.Info("gRPC server stopped")
 }
 
-// addStream registers a stream and returns its done channel
-func (s *DropzServer) addStream(stream grpc.ServerStream, kind string, sendFn func(heartbeat bool) error) chan bool {
-	done := make(chan bool)
-	s.streamMutex.Lock()
-	defer s.streamMutex.Unlock()
-
-	select {
-	case <-s.ctx.Done():
-		s.log.Debug("Stream refused, server shutting down", "kind", kind)
-		close(done)
-		return done
-	default:
-	}
-
-	s.streams = append(s.streams, &streamEntry{
-		stream: stream,
-		kind:   kind,
-		done:   done,
-		send:   sendFn,
-	})
-	s.log.Debug("Stream added", "kind", kind, "streams", len(s.streams))
-	return done
-}
-
-// removeStream unregisters a stream
-func (s *DropzServer) removeStream(stream grpc.ServerStream) {
-	s.streamMutex.Lock()
-	defer s.streamMutex.Unlock()
-
-	for i, entry := range s.streams {
-		if entry.stream == stream {
-			s.streams = append(s.streams[:i], s.streams[i+1:]...)
-			s.log.Debug("Stream removed", "kind", entry.kind, "streams", len(s.streams))
-			return
-		}
-	}
-}
-
-// streamUpdateHandler sends updates to all active streams when changes occur
-func (s *DropzServer) streamUpdateHandler() {
-	defer s.wg.Done()
-
-	for {
-		select {
-		case <-s.ctx.Done():
-			return
-		case _, ok := <-s.streamUpdateChannel:
-			if !ok {
-				return
-			}
-			// Coalesce bursts: BLE advertisements can notify several times
-			// per second and each broadcast is a full snapshot per stream.
-			select {
-			case <-s.ctx.Done():
-				return
-			case <-time.After(250 * time.Millisecond):
-			}
-			select {
-			case <-s.streamUpdateChannel:
-			default:
-			}
-			s.forEachStream(false)
-		}
-	}
-}
-
-// heartbeatSender periodically sends heartbeats to all active streams
-func (s *DropzServer) heartbeatSender() {
-	defer s.wg.Done()
-	ticker := time.NewTicker(s.heartbeatInterval)
-	defer ticker.Stop()
-
-	for {
-		select {
-		case <-s.ctx.Done():
-			return
-		case <-ticker.C:
-			select {
-			case <-s.ctx.Done():
-				return
-			default:
-			}
-			s.forEachStream(true)
-		}
-	}
-}
-
-// forEachStream calls send on every registered stream, removing failed ones
-func (s *DropzServer) forEachStream(heartbeat bool) {
-	s.streamMutex.Lock()
-	defer s.streamMutex.Unlock()
-
-	alive := s.streams[:0]
-	for _, entry := range s.streams {
-		select {
-		case <-entry.done:
-			continue // already closed
-		default:
-		}
-
-		// Normal path when a client closes its Watch stream
-		if err := entry.send(heartbeat); err != nil {
-			s.log.Debug("Stream send failed, removing", "kind", entry.kind, "err", err)
-			close(entry.done)
-			continue
-		}
-		alive = append(alive, entry)
-	}
-	s.streams = alive
-}
-
-// NotifyUpdate notifies all connected clients of state changes
+// NotifyUpdate tells every Watch stream that state changed.
 func (s *DropzServer) NotifyUpdate() {
-	// Drain any pending signal, then send a fresh one.
-	// This ensures notifications are never dropped.
+	signal(s.updates)
+}
+
+// signal wakes a receiver without waiting; one pending wake-up is enough,
+// since the receiver reads fresh state.
+func signal(ch chan struct{}) {
 	select {
-	case <-s.streamUpdateChannel:
-	default:
-	}
-	select {
-	case s.streamUpdateChannel <- struct{}{}:
+	case ch <- struct{}{}:
 	default:
 	}
 }
 
-// watchStream is the generic Watch implementation for all stream types
-func (s *DropzServer) watchStream(stream grpc.ServerStream, kind string, sendFn func(heartbeat bool) error) error {
-	// Send initial data
-	if err := sendFn(false); err != nil {
-		return err
+// broadcastUpdates coalesces bursts: BLE advertisements can notify several
+// times per second and each update is a full snapshot per stream.
+func (s *DropzServer) broadcastUpdates() {
+	defer s.wg.Done()
+	for {
+		select {
+		case <-s.ctx.Done():
+			return
+		case <-s.updates:
+		}
+		select {
+		case <-s.ctx.Done():
+			return
+		case <-time.After(updateCoalesce):
+		}
+		s.watchersMu.Lock()
+		for ch := range s.watchers {
+			signal(ch)
+		}
+		s.watchersMu.Unlock()
 	}
+}
 
-	done := s.addStream(stream, kind, sendFn)
-	defer s.removeStream(stream)
+// watchStream serves one Watch stream until the client leaves. Each stream
+// sends from its own goroutine, so a slow client delays nobody else.
+func (s *DropzServer) watchStream(stream grpc.ServerStream, kind string, send func(heartbeat bool) error) error {
+	// Registered before the first snapshot, or a change in between is lost
+	updates := make(chan struct{}, 1)
+	s.watchersMu.Lock()
+	s.watchers[updates] = struct{}{}
+	s.watchersMu.Unlock()
+	defer func() {
+		s.watchersMu.Lock()
+		delete(s.watchers, updates)
+		s.watchersMu.Unlock()
+	}()
 
-	select {
-	case <-done:
-	case <-stream.Context().Done():
-	case <-s.ctx.Done():
+	heartbeat := time.NewTicker(s.heartbeatInterval)
+	defer heartbeat.Stop()
+	err := send(false)
+	for err == nil {
+		select {
+		case <-stream.Context().Done():
+			return nil
+		case <-s.ctx.Done():
+			return nil
+		case <-updates:
+			err = send(false)
+		case <-heartbeat.C:
+			err = send(true)
+		}
 	}
+	// The usual way to learn that a client closed its stream
+	s.log.Debug("Watch stream ended", "kind", kind, "err", err)
 	return nil
 }
 
@@ -627,31 +538,6 @@ func (s *DropzServer) DeleteGroup(ctx context.Context, req *protocol.DeleteGroup
 	}, nil
 }
 
-// LoadGroup implements the LoadGroup RPC method
-func (s *DropzServer) LoadGroup(ctx context.Context, req *protocol.LoadGroupRequest) (*protocol.LoadGroupResponse, error) {
-	if err := s.manager.LoadGroup(req.GroupId); err != nil {
-		return nil, rpcError(err)
-	}
-
-	s.NotifyUpdate()
-
-	return &protocol.LoadGroupResponse{
-		Success: true,
-		Message: fmt.Sprintf("Group %s loaded successfully", req.GroupId),
-	}, nil
-}
-
-// SaveManagedAsGroup implements the SaveManagedAsGroup RPC method
-func (s *DropzServer) SaveManagedAsGroup(ctx context.Context, req *protocol.SaveManagedAsGroupRequest) (*protocol.Group, error) {
-	group, err := s.manager.SaveManagedAsGroup(req.Name)
-	if err != nil {
-		return nil, rpcError(err)
-	}
-
-	s.NotifyUpdate()
-	return toProtoGroup(group), nil
-}
-
 func toProtoGroups(groups []*model.Group) *protocol.GetGroupsResponse {
 	out := make([]*protocol.Group, len(groups))
 	for i, g := range groups {
@@ -737,60 +623,6 @@ func (s *DropzServer) TrimVideo(ctx context.Context, req *protocol.TrimVideoRequ
 func (s *DropzServer) GetConfig(ctx context.Context, req *protocol.GetConfigRequest) (*protocol.GetConfigResponse, error) {
 	config := s.manager.GetConfig()
 	return &protocol.GetConfigResponse{Config: toProtoConfig(config)}, nil
-}
-
-// UpdateConfig implements the UpdateConfig RPC method
-func (s *DropzServer) UpdateConfig(ctx context.Context, req *protocol.UpdateConfigRequest) (*protocol.UpdateConfigResponse, error) {
-	if req.Config == nil {
-		return nil, status.Error(codes.InvalidArgument, "no config provided")
-	}
-
-	dbConfig := model.Config{
-		SyncEnabled:                req.Config.SyncEnabled,
-		ScanIntervalSeconds:        req.Config.ScanIntervalSeconds,
-		ConnectTimeoutSeconds:      req.Config.ConnectTimeoutSeconds,
-		DaysThreshold:              req.Config.DaysThreshold,
-		DestinationFolder:          req.Config.DestinationFolder,
-		InactivityTimeoutSeconds:   req.Config.InactivityTimeoutSeconds,
-		StatusCheckIntervalSeconds: req.Config.StatusCheckIntervalSeconds,
-		CheckOnReturn:              req.Config.CheckOnReturn,
-		SetTimeEnabled:             req.Config.SetTimeEnabled,
-		LogLevel:                   req.Config.LogLevel,
-		LastUpdated:                req.Config.LastUpdated.AsTime(),
-	}
-
-	if err := s.manager.UpdateConfig(dbConfig); err != nil {
-		return nil, rpcError(err)
-	}
-
-	updatedConfig := s.manager.GetConfig()
-	return &protocol.UpdateConfigResponse{
-		Success: true,
-		Message: "Configuration updated successfully",
-		Config:  toProtoConfig(updatedConfig),
-	}, nil
-}
-
-// GetSetting implements the GetSetting RPC method
-func (s *DropzServer) GetSetting(ctx context.Context, req *protocol.GetSettingRequest) (*protocol.GetSettingResponse, error) {
-	value, err := s.manager.GetSetting(req.SettingName)
-	if err != nil {
-		return nil, status.Error(codes.InvalidArgument, err.Error())
-	}
-
-	response := &protocol.GetSettingResponse{}
-	switch v := value.(type) {
-	case bool:
-		response.Value = &protocol.GetSettingResponse_BoolValue{BoolValue: v}
-	case int32:
-		response.Value = &protocol.GetSettingResponse_IntValue{IntValue: v}
-	case string:
-		response.Value = &protocol.GetSettingResponse_StringValue{StringValue: v}
-	default:
-		return nil, status.Errorf(codes.InvalidArgument, "unsupported setting type for %s", req.SettingName)
-	}
-
-	return response, nil
 }
 
 // UpdateSetting implements the UpdateSetting RPC method

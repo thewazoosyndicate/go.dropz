@@ -1,19 +1,18 @@
 // gRPC unary action calls
 import { getClient, proto } from './client.js';
 import { processCamera, processSyncQueueEntry } from './streams.js';
-import { updateDevice, setPairingInProgress, getAllDevices, displayName as getDisplayName } from '../stores/devices.svelte.js';
+import { updateDevice, setPairingInProgress, getAllDevices, findDeviceById, displayName as getDisplayName } from '../stores/devices.svelte.js';
 import { addOrUpdateSyncEntry, removeSyncEntry } from '../stores/sync.svelte.js';
 import { setAppConfig, setAutoSync, updateConfigField } from '../stores/config.svelte.js';
 import { addToast, addLog } from '../stores/ui.svelte.js';
 import { setVideos, setLoading } from '../stores/videos.svelte.js';
 import { setGroups, addOrUpdateGroup, removeGroup as removeGroupFromStore } from '../stores/groups.svelte.js';
 
-export function pairDevice(macAddress) {
-  const devices = getAllDevices();
-  const device = devices[macAddress];
+export function pairDevice(cameraId) {
+  const device = findDeviceById(cameraId);
   if (!device?.id) return;
 
-  setPairingInProgress(macAddress, true);
+  setPairingInProgress(cameraId, true);
   addLog(`Pairing ${getDisplayName(device)}...`, 'info');
 
   const client = getClient();
@@ -21,13 +20,13 @@ export function pairDevice(macAddress) {
   request.setCameraId(device.id);
 
   const timeout = setTimeout(() => {
-    setPairingInProgress(macAddress, false);
+    setPairingInProgress(cameraId, false);
     addToast(`Pairing timed out for ${getDisplayName(device)}`, 'error');
   }, 30000);
 
   client.pairCamera(request, (error, response) => {
     clearTimeout(timeout);
-    setPairingInProgress(macAddress, false);
+    setPairingInProgress(cameraId, false);
 
     if (error || !response.getSuccess()) {
       const msg = error ? error.message : response.getMessage();
@@ -51,9 +50,8 @@ export function pairDevice(macAddress) {
   });
 }
 
-export function addToSyncQueue(macAddress) {
-  const devices = getAllDevices();
-  const device = devices[macAddress];
+export function addToSyncQueue(cameraId) {
+  const device = findDeviceById(cameraId);
   if (!device?.id) return;
 
   addLog(`Adding ${getDisplayName(device)} to sync queue`, 'info');
@@ -87,7 +85,7 @@ export function syncAllManaged() {
     addToast('No camera in range to sync', 'info');
     return;
   }
-  devices.forEach(d => addToSyncQueue(d.macAddress));
+  devices.forEach(d => addToSyncQueue(d.id));
   addToast(`Queued ${devices.length} ${devices.length === 1 ? 'camera' : 'cameras'}`, 'info');
 }
 
@@ -111,9 +109,8 @@ export function setCameraAlias(cameraId, alias) {
   });
 }
 
-export function cancelSync(macAddress) {
-  const devices = getAllDevices();
-  const device = devices[macAddress];
+export function cancelSync(cameraId) {
+  const device = findDeviceById(cameraId);
   if (!device?.id) return;
 
   addLog(`Cancelling sync for ${getDisplayName(device)}`, 'info');
@@ -136,9 +133,8 @@ export function cancelSync(macAddress) {
   });
 }
 
-export function toggleDeviceManaged(macAddress, isManaged) {
-  const devices = getAllDevices();
-  const device = devices[macAddress];
+export function toggleDeviceManaged(cameraId, isManaged) {
+  const device = findDeviceById(cameraId);
   if (!device?.id) return;
 
   const client = getClient();
@@ -180,15 +176,14 @@ export function pairAllInPairingMode() {
   addLog(`Pairing ${targets.length} camera(s) in pairing mode`, 'info');
   targets.forEach(d => {
     // ManageCamera pairs unpaired cameras itself; pairDevice would race it
-    if (d.isManaged) pairDevice(d.macAddress);
-    else toggleDeviceManaged(d.macAddress, true);
+    if (d.isManaged) pairDevice(d.id);
+    else toggleDeviceManaged(d.id, true);
   });
   return targets.length;
 }
 
-export function forgetDevice(macAddress) {
-  const devices = getAllDevices();
-  const device = devices[macAddress];
+export function forgetDevice(cameraId) {
+  const device = findDeviceById(cameraId);
   if (!device?.id) return;
 
   const client = getClient();
@@ -395,7 +390,7 @@ export function moveCamerasToGroup(cameraIds, groupId) {
   });
 }
 
-// exclusive: resume this group and pause every other one (switch rig)
+// exclusive: resume this group and pause every other one (switch groups)
 export function setGroupSync(groupId, paused, exclusive = false) {
   return new Promise((resolve, reject) => {
     const client = getClient();

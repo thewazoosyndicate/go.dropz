@@ -544,8 +544,10 @@ func (m *Manager) connectBase(macAddress string) (hwInfo *HardwareInfo, err erro
 		m.log.Warn("Failed to set third party client flag", "ble_addr", macAddress, "err", tpErr)
 	}
 
-	if dtErr := m.SetLocalDateTime(macAddress, time.Now()); dtErr != nil {
-		m.log.Warn("Failed to set camera date/time", "ble_addr", macAddress, "err", dtErr)
+	if m.setClock() {
+		if dtErr := m.SetLocalDateTime(macAddress, time.Now()); dtErr != nil {
+			m.log.Warn("Failed to set camera date/time", "ble_addr", macAddress, "err", dtErr)
+		}
 	}
 
 	return hwInfo, nil

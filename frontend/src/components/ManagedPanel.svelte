@@ -23,10 +23,10 @@
     const placed = new Set();
     const out = groups.map(g => {
       const members = devices.filter(d => g.cameraIds.includes(d.id));
-      members.forEach(d => placed.add(d.macAddress));
+      members.forEach(d => placed.add(d.id));
       return { id: g.id, group: g, devices: members };
     });
-    const loose = devices.filter(d => !placed.has(d.macAddress));
+    const loose = devices.filter(d => !placed.has(d.id));
     if (loose.length > 0 || out.length === 0) out.push({ id: 'ungrouped', group: null, devices: loose });
     return out;
   });
@@ -99,7 +99,7 @@
               <p class="empty-group">No cameras yet. Use the group menu to add the cameras in range, or move cameras here from their card menu.</p>
             {:else}
               <div class="cards-grid">
-                {#each section.devices as device (device.macAddress)}
+                {#each section.devices as device (device.id)}
                   <ManagedCard {device} />
                 {/each}
               </div>

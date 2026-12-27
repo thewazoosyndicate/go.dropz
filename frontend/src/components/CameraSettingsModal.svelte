@@ -131,7 +131,7 @@
           </div>
         {:else}
           {#each editable as setting (setting.id)}
-            <div class="setting-row" class:changed={setting.id in pending}>
+            <div class={['setting-row', { changed: setting.id in pending }]}>
               <label for="cs-{setting.id}">{setting.name}</label>
               <select id="cs-{setting.id}" value={pending[setting.id] ?? setting.value}
                       onchange={(e) => handleSelect(setting, e)} disabled={applying}>

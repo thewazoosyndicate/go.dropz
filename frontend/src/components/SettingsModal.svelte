@@ -145,7 +145,7 @@
           <div class="settings-section">
             <button class="section-toggle" onclick={() => advancedOpen = !advancedOpen} aria-expanded={advancedOpen}>
               <h3>Advanced</h3>
-              <i class="fas fa-chevron-down" class:open={advancedOpen} aria-hidden="true"></i>
+              <i class={['fas fa-chevron-down', { open: advancedOpen }]} aria-hidden="true"></i>
             </button>
 
             {#if advancedOpen}

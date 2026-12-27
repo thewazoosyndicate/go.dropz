@@ -26,7 +26,7 @@
   }
 </script>
 
-<div class="media-card" class:selected>
+<div class={['media-card', { selected }]}>
   <div class="thumb">
     {#if item.thumbnailPath}
       <img src={'file://' + item.thumbnailPath} alt={item.name} loading="lazy" />
@@ -59,7 +59,7 @@
           <i class="fas fa-image" aria-hidden="true"></i>
         </button>
       {:else if item.canPreview}
-        <button class="ctl" class:busy={pending} onclick={() => onPlay?.(item)} disabled={pending}
+        <button class={['ctl', { busy: pending }]} onclick={() => onPlay?.(item)} disabled={pending}
                 title={playTitle} aria-label="{playTitle}, {item.name}">
           <i class="fas {pending ? 'fa-spinner fa-spin' : 'fa-play'}" aria-hidden="true"></i>
         </button>

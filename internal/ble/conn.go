@@ -3,6 +3,7 @@ package ble
 import (
 	"errors"
 	"fmt"
+	"runtime"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -221,6 +222,7 @@ func (m *Manager) connectGATTBlocking(macAddress string, profile gattProfile, h 
 
 		var connErr error
 		device, connErr = m.adapter.Connect(addr, bluetooth.ConnectionParams{})
+		connErr = checkConnected(device, connErr)
 		if connErr != nil {
 			// Retries at Debug; the terminal failure is returned and the
 			// caller owns the failure log
@@ -279,6 +281,15 @@ func (m *Manager) connectGATTBlocking(macAddress string, profile gattProfile, h 
 
 	m.resetConnectAborts(macAddress)
 	return connectStart, nil
+}
+
+// checkConnected catches a tinygo quirk on macOS: a connection the camera
+// refuses comes back as an empty Device with a nil error, and using it panics.
+func checkConnected(device bluetooth.Device, err error) error {
+	if err == nil && device.Address == (bluetooth.Address{}) {
+		return errConnectRefused
+	}
+	return err
 }
 
 // connectFailure classifies a connect that never reached service discovery.
@@ -442,9 +453,7 @@ func (m *Manager) discoverCharacteristics(macAddress string, services []bluetoot
 	m.mutex.Unlock()
 
 	if !current {
-		for _, char := range subscribed {
-			_ = char.EnableNotifications(nil)
-		}
+		m.unsubscribe(subscribed)
 		for _, collector := range newCollectors {
 			collector.Stop()
 		}
@@ -453,6 +462,19 @@ func (m *Manager) discoverCharacteristics(macAddress string, services []bluetoot
 	}
 
 	m.log.Debug("Characteristic discovery complete", "ble_addr", macAddress, "elapsed", time.Since(connectStart))
+}
+
+// unsubscribe is best effort before a disconnect. Not on macOS: the link going
+// down ends notifications there, and each call can wait 10s on a dead one.
+func (m *Manager) unsubscribe(chars []bluetooth.DeviceCharacteristic) {
+	if runtime.GOOS == "darwin" {
+		return
+	}
+	for _, char := range chars {
+		if err := char.EnableNotifications(nil); err != nil {
+			m.log.Debug("Unsubscribe failed", "err", err)
+		}
+	}
 }
 
 // dropConn removes connection state for a device and stops its collector.
@@ -473,13 +495,7 @@ func (m *Manager) dropConn(macAddress string) *conn {
 	}
 	m.mutex.Unlock()
 
-	// Best effort: on a dead link the call fails fast, and the device
-	// object teardown removes the watcher anyway.
-	for _, char := range subscribed {
-		if err := char.EnableNotifications(nil); err != nil {
-			m.log.Debug("Unsubscribe failed", "err", err)
-		}
-	}
+	m.unsubscribe(subscribed)
 	for _, collector := range collectors {
 		collector.Stop()
 	}

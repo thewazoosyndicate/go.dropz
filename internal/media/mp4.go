@@ -118,13 +118,14 @@ func children(buf []byte) ([]box, error) {
 		size := uint64(binary.BigEndian.Uint32(buf[:4]))
 		typ := string(buf[4:8])
 		headerLen := uint64(8)
-		if size == 1 {
+		switch size {
+		case 1:
 			if len(buf) < 16 {
 				return nil, fmt.Errorf("truncated box %q", typ)
 			}
 			size = binary.BigEndian.Uint64(buf[8:16])
 			headerLen = 16
-		} else if size == 0 {
+		case 0:
 			size = uint64(len(buf))
 		}
 		if size < headerLen || size > uint64(len(buf)) {

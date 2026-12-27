@@ -32,8 +32,8 @@
 {#if compact}
   <div class="stepper compact" aria-label="Sync phase">
     {#each steps as s, i (s.id)}
-      {#if i > 0}<span class="link" class:done={s.done || s.active}></span>{/if}
-      <span class="step" class:done={s.done} class:active={s.active}>
+      {#if i > 0}<span class={['link', { done: s.done || s.active }]}></span>{/if}
+      <span class={['step', { done: s.done, active: s.active }]}>
         {#if s.done}<i class="fas fa-check" aria-hidden="true"></i>
         {:else if s.active}<span class="dot"></span>{/if}
         {s.label}
@@ -43,7 +43,7 @@
 {:else}
   <div class="stepper full" aria-label="Sync phase">
     {#each steps as s (s.id)}
-      <div class="col" class:done={s.done} class:active={s.active} class:failed={s.failed}>
+      <div class={['col', { done: s.done, active: s.active, failed: s.failed }]}>
         <div class="bar"></div>
         <div class="row">
           <span>{s.label}</span>

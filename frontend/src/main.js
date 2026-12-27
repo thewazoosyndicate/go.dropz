@@ -1,13 +1,12 @@
 const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron');
 const path = require('path');
-const log = require('electron-log');
+const log = require('electron-log/main');
 const fs = require('fs');
 const { spawn } = require('child_process');
 
 // GPU workarounds for Linux AppImage compatibility
 app.commandLine.appendSwitch('disable-gpu-vsync');
 app.commandLine.appendSwitch('disable-gpu-compositing');
-app.commandLine.appendSwitch('enable-features', 'VaapiVideoDecoder');
 app.commandLine.appendSwitch('disable-software-rasterizer');
 
 // Configure logging

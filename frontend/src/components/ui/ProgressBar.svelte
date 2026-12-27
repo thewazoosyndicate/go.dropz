@@ -7,7 +7,7 @@
 
 <div class="bar" style:height="{height}px" role="progressbar"
      aria-valuenow={Math.round(width)} aria-valuemin="0" aria-valuemax="100" aria-label={label || undefined}>
-  <div class="fill" class:shimmer style:width="{width}%"></div>
+  <div class={['fill', { shimmer }]} style:width="{width}%"></div>
 </div>
 
 <style>

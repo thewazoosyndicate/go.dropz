@@ -22,14 +22,13 @@
    - [x] Store: backup, private file mode, no full rewrite per progress tick
    - [x] Tests for server and pairing
    - [x] Remove dead RPCs and constants
-4. Upgrades: Electron, npm, Go modules, CI, own PR
+4. Upgrades: Electron, npm, Go modules, CI
 
 ## Sync follow-ups
 
 - Nearby panel could collapse to a rail once at least one camera is managed.
 - Groups: drag a card between sections; library source chips per group.
 - Tray icon with the sync state, for the hands-off case.
-- CI actions still target Node 20 (deprecation warning in the tag build).
 
 ## DJI Support
 

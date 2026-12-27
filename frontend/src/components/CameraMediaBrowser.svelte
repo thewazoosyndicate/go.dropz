@@ -173,7 +173,7 @@
 <div class="browser">
   <MediaToolbar bind:kind bind:sortBy bind:sortAsc>
     {#snippet leading()}
-      <button class="chip" class:active={onlyOnCamera} disabled={onCameraCount === 0}
+      <button class={['chip', { active: onlyOnCamera }]} disabled={onCameraCount === 0}
               onclick={() => onlyOnCamera = !onlyOnCamera}>
         <span class="chip-dot"></span> Not downloaded &middot; {onCameraCount}
       </button>

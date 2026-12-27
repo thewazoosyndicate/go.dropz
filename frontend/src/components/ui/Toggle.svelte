@@ -2,7 +2,7 @@
   let { checked = false, label = '', onchange, disabled = false } = $props();
 </script>
 
-<label class="toggle" class:disabled>
+<label class={['toggle', { disabled }]}>
   <input type="checkbox" {checked} {disabled} onchange={(e) => onchange?.(e.target.checked)} />
   <span class="track" aria-hidden="true"></span>
   {#if label}<span class="label">{label}</span>{/if}

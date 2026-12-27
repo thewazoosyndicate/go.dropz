@@ -333,10 +333,10 @@ func runValidate(adapter *bluetooth.Adapter, fragment string, doSleep, doWifi, d
 		r.bad("hardware info", err.Error())
 	} else {
 		r.ok("hardware info", fmt.Sprintf("%s model=%d fw=%s serial=%s", hw.ModelName, hw.ModelNumber, hw.FirmwareVersion, hw.SerialNumber))
-		switch {
-		case adv.SerialNumber == "":
+		switch adv.SerialNumber {
+		case "":
 			r.note("serial cross-check", "skipped: advertisement serial not assembled")
-		case adv.SerialNumber == hw.SerialNumber:
+		case hw.SerialNumber:
 			r.ok("serial cross-check", "advertisement serial matches GATT serial: identity fix proven")
 		default:
 			r.bad("serial cross-check", fmt.Sprintf("adv %q != gatt %q", adv.SerialNumber, hw.SerialNumber))

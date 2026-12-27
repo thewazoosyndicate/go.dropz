@@ -125,11 +125,11 @@
     </div>
   </div>
   <div class="source-bar">
-    <button class="source-chip" class:active={source === 'local'} onclick={() => source = 'local'}>
+    <button class={['source-chip', { active: source === 'local' }]} onclick={() => source = 'local'}>
       <i class="fas fa-hard-drive" aria-hidden="true"></i> Local
     </button>
     {#each managedCameras as cam (cam.id)}
-      <button class="source-chip" class:active={source === cam.id} onclick={() => source = cam.id}>
+      <button class={['source-chip', { active: source === cam.id }]} onclick={() => source = cam.id}>
         <i class="fas fa-camera" aria-hidden="true"></i> {cam.name}
       </button>
     {/each}
@@ -160,7 +160,7 @@
               {sessionLabel} <i class="fas fa-times" aria-hidden="true"></i>
             </button>
           {:else}
-            <button class="chip" class:active={filter === 'new'} disabled={newKeys.size === 0}
+            <button class={['chip', { active: filter === 'new' }]} disabled={newKeys.size === 0}
                     onclick={() => filter = filter === 'new' ? 'all' : 'new'}>
               <span class="chip-dot"></span> New since last visit &middot; {newKeys.size}
             </button>

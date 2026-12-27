@@ -36,6 +36,7 @@ var ErrConnectStalled = errors.New("BLE connect stalled in the driver")
 // errConnectAbandoned is returned by a late connect that completed after its
 // caller gave up; the attempt tears down whatever it built.
 var errConnectAbandoned = errors.New("connect abandoned by watchdog")
+var errConnectRefused = errors.New("camera refused the connection")
 
 const (
 	bondRejectAbortThreshold = 3               // whole connect calls, not attempts
@@ -195,13 +196,13 @@ func NewManager(adapter *bluetooth.Adapter, log *slog.Logger) *Manager {
 	if adapter != nil {
 		// Our own teardown drops conn state before device.Disconnect, so a
 		// disconnect that still has conn state is the camera dropping the link.
-		adapter.SetConnectHandler(func(device bluetooth.Device, connected bool) {
-			if connected {
+		adapter.SetConnectionStateHandler(func(device bluetooth.Device, state bluetooth.ConnectionState) {
+			if state.Connected {
 				return
 			}
 			addr := device.Address.String()
 			if m.getConn(addr) != nil {
-				m.log.Info("Camera dropped BLE link", "ble_addr", addr)
+				m.log.Info("Camera dropped BLE link", "ble_addr", addr, "err", state.Err)
 			}
 		})
 	}

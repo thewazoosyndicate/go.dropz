@@ -46,7 +46,7 @@ func (m *Manager) sendMessage(macAddress string, charUUID string, id byte, data 
 	packets := tlv.SplitIntoPackets(buildPacket(id, data))
 
 	for i, pkt := range packets {
-		if _, err := writeCharacteristic(char, pkt); err != nil {
+		if _, err := char.Write(pkt); err != nil {
 			return Response{}, fmt.Errorf("failed to send packet %d: %w", i, err)
 		}
 	}

@@ -63,7 +63,7 @@
   }
 </script>
 
-<div class="session" class:failed={session.outcome === 'failed'}>
+<div class={['session', { failed: session.outcome === 'failed' }]}>
   <div class="row" role="button" tabindex="0" aria-expanded={open} onclick={toggle} onkeydown={onRowKey}>
     <i class="fas {icon.cls}" style:color={icon.color} aria-hidden="true"></i>
     <span class="name">{name}</span>
@@ -80,7 +80,7 @@
         <button class="link" onclick={retry}>Retry now</button>
       {/if}
     </span>
-    <i class="fas fa-chevron-down chevron" class:open aria-hidden="true"></i>
+    <i class={['fas fa-chevron-down chevron', { open }]} aria-hidden="true"></i>
   </div>
   {#if open}
     <div class="body">

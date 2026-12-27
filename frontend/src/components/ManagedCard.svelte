@@ -167,7 +167,7 @@
     <div class="info-row">
       <div class="signal-bars" title="Signal">
         {#each [1, 2, 3, 4] as level}
-          <div class="bar" class:filled={level <= signalStrength && device.isReachable}
+          <div class={['bar', { filled: level <= signalStrength && device.isReachable }]}
                style:--bar-color={signalColor}></div>
         {/each}
       </div>

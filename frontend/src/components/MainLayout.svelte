@@ -57,8 +57,8 @@
 
 <div class="tab-bar" role="tablist">
   {#each TABS as tab, i (tab.id)}
-    <button class="tab" role="tab" aria-selected={activeTab === tab.id}
-            class:active={activeTab === tab.id} onclick={() => switchTab(tab.id)}
+    <button class={['tab', { active: activeTab === tab.id }]} role="tab" aria-selected={activeTab === tab.id}
+            onclick={() => switchTab(tab.id)}
             title="{tab.label} (Ctrl+{i + 1})">
       <i class="fas {tab.icon}" aria-hidden="true"></i> {tab.label}
       {#if tab.id === 'library' && newCount > 0}

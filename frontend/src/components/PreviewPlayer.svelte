@@ -348,7 +348,7 @@
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
   <div class="player-overlay" onclick={(e) => { if (e.target === e.currentTarget) closePlayer(); }}>
     <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-    <div class="player" class:fullscreen class:idle bind:this={player} tabindex="-1"
+    <div class={['player', { fullscreen, idle }]} bind:this={player} tabindex="-1"
          onmousemove={wake} onpointerdown={wake}
          role="dialog" aria-modal="true" aria-label={target.title}>
       <div class="player-header">
@@ -370,12 +370,12 @@
              onclick={togglePlay} ondblclick={toggleFullscreen}></video>
 
       <div class="controls">
-      <div class="transport" class:dragging={!!dragging}>
+      <div class={['transport', { dragging: !!dragging }]}>
         <IconButton icon={playing ? 'fa-pause' : 'fa-play'} title={playing ? 'Pause (Space)' : 'Play (Space)'} onclick={togglePlay} />
         <span class="time" aria-live="off">{fmt(currentTime)} <span class="muted">/ {fmt(duration)}</span></span>
 
         <!-- svelte-ignore a11y_no_static_element_interactions -->
-        <div class="timeline" class:trimming bind:this={timeline}
+        <div class={['timeline', { trimming }]} bind:this={timeline}
              onpointermove={onPointerMove} onpointerup={onPointerUp} onpointercancel={onPointerUp}
              onpointerleave={() => { if (!dragging) hoverTime = null; }}
              onpointerdown={(e) => onPointerDown(e, 'play')}>
@@ -400,14 +400,14 @@
             <div class="hover-label" style:left="{pct(hoverTime)}%">{fmt(hoverTime)}</div>
           {/if}
           {#if trimming}
-            <div class="handle in" class:active={dragging === 'in'} style:left="{pct(inTime)}%"
+            <div class={['handle in', { active: dragging === 'in' }]} style:left="{pct(inTime)}%"
                  role="slider" tabindex="0" aria-label="Start of trim" aria-valuemin="0" aria-valuemax={duration}
                  aria-valuenow={inTime} aria-valuetext={fmt(inTime)}
                  onpointerdown={(e) => onPointerDown(e, 'in')} onkeydown={(e) => onHandleKey(e, 'in')}>
               <span class="grip"></span>
               <span class="label">{fmt(inTime)}</span>
             </div>
-            <div class="handle out" class:active={dragging === 'out'} style:left="{pct(outTime)}%"
+            <div class={['handle out', { active: dragging === 'out' }]} style:left="{pct(outTime)}%"
                  role="slider" tabindex="0" aria-label="End of trim" aria-valuemin="0" aria-valuemax={duration}
                  aria-valuenow={outTime} aria-valuetext={fmt(outTime)}
                  onpointerdown={(e) => onPointerDown(e, 'out')} onkeydown={(e) => onHandleKey(e, 'out')}>

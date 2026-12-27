@@ -35,10 +35,10 @@
   }
 </script>
 
-<div class="row" class:unreachable={!device.isReachable}>
+<div class={['row', { unreachable: !device.isReachable }]}>
   <div class="signal-bars" title="Signal">
     {#each [1, 2, 3, 4] as level}
-      <div class="bar" class:filled={level <= signalStrength}
+      <div class={['bar', { filled: level <= signalStrength }]}
            style:--bar-color={signalColor}></div>
     {/each}
   </div>

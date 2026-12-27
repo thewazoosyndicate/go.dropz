@@ -8,8 +8,8 @@ Go backend communicates with an Electron frontend over gRPC.
 
 - Linux with NetworkManager
 - Bluetooth Low Energy adapter
-- Go 1.24+
-- Node.js
+- Go 1.26+
+- Node.js 22.12+
 - protoc (Protocol Buffers compiler)
 
 ## Build & Run

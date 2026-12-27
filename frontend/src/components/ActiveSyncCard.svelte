@@ -40,7 +40,7 @@
   });
 </script>
 
-<div class="card" class:waiting={!running}>
+<div class={['card', { waiting: !running }]}>
   <div class="head">
     <span class="name">{name}</span>
     <span class="meta">

@@ -92,7 +92,7 @@
       </div>
     {:else}
       {#each sections as section (section.id)}
-        <div class="section" class:paused={section.group?.syncPaused}>
+        <div class={['section', { paused: section.group?.syncPaused }]}>
           <GroupHeader group={section.group} devices={section.devices} />
           {#if !isGroupCollapsed(section.id)}
             {#if section.devices.length === 0}

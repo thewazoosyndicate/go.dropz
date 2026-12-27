@@ -8,11 +8,7 @@ export default defineConfig({
   base: './',
   build: {
     outDir: 'dist-svelte',
-    emptyOutDir: true,
-    rollupOptions: {
-      // No externals needed — we use window.require() for Node/Electron modules
-      // which Vite leaves untouched as runtime expressions
-    }
+    emptyOutDir: true
   },
   resolve: {
     alias: {

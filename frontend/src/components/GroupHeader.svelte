@@ -97,10 +97,10 @@
   ]);
 </script>
 
-<div class="group-header" class:paused={group?.syncPaused}>
+<div class={['group-header', { paused: group?.syncPaused }]}>
   <button class="fold" onclick={() => toggleGroupCollapsed(id)} aria-expanded={!collapsed}
           title={collapsed ? 'Show cameras' : 'Hide cameras'}>
-    <i class="fas fa-chevron-down" class:collapsed aria-hidden="true"></i>
+    <i class={['fas fa-chevron-down', { collapsed }]} aria-hidden="true"></i>
   </button>
 
   {#if group && renaming}

@@ -50,10 +50,10 @@
     <h2><i class="fas fa-wave-square" aria-hidden="true"></i> Activity</h2>
     <div class="header-actions">
       <div class="chips" role="tablist" aria-label="Filter">
-        <button class="chip" class:active={filter === 'all'} onclick={() => filter = 'all'}>All</button>
-        <button class="chip" class:active={filter === 'attention'} onclick={() => filter = 'attention'}>Needs attention</button>
+        <button class={['chip', { active: filter === 'all' }]} onclick={() => filter = 'all'}>All</button>
+        <button class={['chip', { active: filter === 'attention' }]} onclick={() => filter = 'attention'}>Needs attention</button>
         {#each cameras as cam (cam.id)}
-          <button class="chip" class:active={filter === cam.id} onclick={() => filter = cam.id}>{cam.name}</button>
+          <button class={['chip', { active: filter === cam.id }]} onclick={() => filter = cam.id}>{cam.name}</button>
         {/each}
       </div>
       <span class="divider"></span>

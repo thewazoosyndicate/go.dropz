@@ -53,9 +53,10 @@ type fakeWiFi struct {
 	failed      int
 	downloadErr error
 	onList      func()
+	connectErr  error
 }
 
-func (f *fakeWiFi) Connect(context.Context, string, string) error { return nil }
+func (f *fakeWiFi) Connect(context.Context, string, string) error { return f.connectErr }
 func (f *fakeWiFi) Disconnect() error                             { f.disconnects.Add(1); return nil }
 func (f *fakeWiFi) GetCameraStatus(context.Context) (map[string]interface{}, error) {
 	return map[string]interface{}{}, nil
@@ -558,5 +559,31 @@ func TestSelectionLeavesSyncHealthAlone(t *testing.T) {
 	}
 	if len(c.retries) != 0 {
 		t.Error("a selection must not schedule a full retry")
+	}
+}
+
+// A join cut short can still go through once nobody waits for it.
+func TestFailedJoinStillLeavesTheCameraNetwork(t *testing.T) {
+	c, _, fw, task := newFlowCoordinator(t)
+	fw.connectErr = context.Canceled
+
+	c.syncSem <- struct{}{}
+	c.PerformCameraSync(task)
+
+	if fw.disconnects.Load() != 1 {
+		t.Errorf("WiFi disconnects = %d, want 1", fw.disconnects.Load())
+	}
+}
+
+func TestNoAnswerIsExplained(t *testing.T) {
+	c, fb, _, task := newFlowCoordinator(t)
+	fb.connectErr = fmt.Errorf("connect: %w", ble.ErrNoAnswer)
+
+	c.syncSem <- struct{}{}
+	c.PerformCameraSync(task)
+
+	cs, _ := c.db.GetCameraByID("cam1")
+	if !strings.Contains(cs.Status.LastSyncError, "No answer over Bluetooth") {
+		t.Errorf("error shown = %q", cs.Status.LastSyncError)
 	}
 }

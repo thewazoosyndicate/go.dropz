@@ -63,7 +63,7 @@
   let saved = $state(null);
 
   const MIN_LEN = 0.5;
-  let canTrim = $derived(!!target?.sourcePath);
+  let canTrim = $derived(!!target?.sourcePath && !/\.360$/i.test(target.sourcePath));
   let selectionLength = $derived(Math.max(0, outTime - inTime));
   let estimatedBytes = $derived(target?.sizeBytes && duration > 0 ? target.sizeBytes * selectionLength / duration : 0);
   let snappedIn = $derived(snapDown(inTime));

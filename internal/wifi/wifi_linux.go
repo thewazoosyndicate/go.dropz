@@ -7,12 +7,18 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
+	"slices"
 	"strings"
 	"time"
 )
 
 // profilePrefix marks the NetworkManager profiles dropz owns.
 const profilePrefix = "dropz-"
+
+const (
+	joinAttempts   = 10
+	visibleTimeout = 15 * time.Second
+)
 
 // Connect connects to a GoPro WiFi network using NetworkManager (nmcli)
 func (m *WiFiManager) Connect(ctx context.Context, ssid, password string) error {
@@ -50,49 +56,45 @@ func (m *WiFiManager) Connect(ctx context.Context, ssid, password string) error 
 			ssid, addErr, strings.TrimSpace(string(addOutput)))
 	}
 
-	// Try to activate, retrying while the AP becomes visible
-	var lastErr error
-	for attempt := 1; attempt <= 10; attempt++ {
-		// Trigger a WiFi rescan so nmcli can discover the new AP
-		_ = exec.CommandContext(ctx, "nmcli", "device", "wifi", "rescan").Run()
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(2 * time.Second):
-		}
-
-		upCmd := exec.CommandContext(ctx, "nmcli", "connection", "up", "id", connName)
-		if output, err := upCmd.CombinedOutput(); err != nil {
-			lastErr = fmt.Errorf("%w (nmcli: %s)", err, strings.TrimSpace(string(output)))
-			m.log.Debug("WiFi activation attempt failed", "ssid", ssid, "attempt", attempt, "max", 10, "err", lastErr)
-		} else {
+	var err error
+	for attempt := 1; attempt <= joinAttempts; attempt++ {
+		waitVisible(ctx, ssid)
+		// Returns once the camera handed out an address
+		var output []byte
+		output, err = exec.CommandContext(ctx, "nmcli", "connection", "up", "id", connName).CombinedOutput()
+		if err == nil {
 			m.log.Debug("WiFi connection activated", "connection", connName)
-			lastErr = nil
-			break
-		}
-
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		default:
-		}
-	}
-
-	if lastErr != nil {
-		return fmt.Errorf("failed to activate WiFi connection %s after 10 attempts: %w", connName, lastErr)
-	}
-
-	for i := 0; i < 10; i++ {
-		if m.isConnectedTo(ssid) {
 			return nil
 		}
-		select {
-		case <-ctx.Done():
+		if ctx.Err() != nil {
 			return ctx.Err()
-		case <-time.After(1 * time.Second):
+		}
+		err = fmt.Errorf("%w (nmcli: %s)", err, strings.TrimSpace(string(output)))
+		m.log.Debug("WiFi activation attempt failed", "ssid", ssid, "attempt", attempt, "max", joinAttempts, "err", err)
+	}
+	return fmt.Errorf("failed to join %s after %d attempts: %w", ssid, joinAttempts, err)
+}
+
+// waitVisible holds the join back until a scan found the network. Joining
+// blind works too, but then takes 20s and more instead of 3.
+func waitVisible(ctx context.Context, ssid string) {
+	ctx, cancel := context.WithTimeout(ctx, visibleTimeout)
+	defer cancel()
+	for ctx.Err() == nil {
+		// Refused while a scan runs, which is just as good
+		_ = exec.CommandContext(ctx, "nmcli", "device", "wifi", "rescan").Run()
+		for range 4 {
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(500 * time.Millisecond):
+			}
+			out, err := exec.CommandContext(ctx, "nmcli", "-t", "-e", "no", "-f", "SSID", "device", "wifi", "list", "--rescan", "no").Output()
+			if err == nil && slices.Contains(strings.Split(string(out), "\n"), ssid) {
+				return
+			}
 		}
 	}
-	return fmt.Errorf("timed out waiting for connection to %s", ssid)
 }
 
 // Disconnect leaves the camera's network and forgets its profile.
@@ -127,25 +129,4 @@ func ReleaseCameraNetworks(ctx context.Context) error {
 		}
 	}
 	return errors.Join(errs...)
-}
-
-// isConnectedTo checks if currently connected to the specified SSID
-func (m *WiFiManager) isConnectedTo(ssid string) bool {
-	cmd := exec.Command("nmcli", "-t", "-f", "NAME,DEVICE,STATE", "connection", "show", "--active")
-	output, err := cmd.CombinedOutput()
-	if err != nil {
-		// Transient during association; the caller polls this in a loop
-		m.log.Debug("Failed to check active WiFi connections", "err", err, "output", strings.TrimSpace(string(output)))
-		return false
-	}
-
-	altName := profilePrefix + ssid
-	lines := strings.Split(string(output), "\n")
-	for _, line := range lines {
-		parts := strings.Split(line, ":")
-		if len(parts) >= 3 && (parts[0] == ssid || parts[0] == altName) && parts[2] == "activated" {
-			return true
-		}
-	}
-	return false
 }

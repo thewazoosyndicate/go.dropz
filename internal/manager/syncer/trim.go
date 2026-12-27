@@ -46,6 +46,10 @@ func (c *Coordinator) TrimVideo(src string, startMs, endMs int64) (*model.TrimRe
 	if ff == "" {
 		return nil, errors.New("ffmpeg not found next to the binary or in PATH")
 	}
+	if strings.EqualFold(filepath.Ext(src), ".360") {
+		// ffmpeg drops the metadata that makes the two lenses one 360 view
+		return nil, errors.New("360 clips cannot be trimmed, use GoPro's own app")
+	}
 	info, err := media.Probe(src)
 	if err != nil {
 		return nil, fmt.Errorf("read clip: %w", err)

@@ -105,6 +105,14 @@
 
             <div class="setting-item toggle-row">
               <div>
+                <span class="setting-label">Sync automatically</span>
+                <p class="setting-hint">Off, cameras only sync when you ask</p>
+              </div>
+              <Toggle checked={config.syncEnabled} onchange={(v) => updateSetting('sync_enabled', v)} />
+            </div>
+
+            <div class="setting-item toggle-row">
+              <div>
                 <span class="setting-label">Check on return</span>
                 <p class="setting-hint">Looks for new clips when a camera comes back in range</p>
               </div>

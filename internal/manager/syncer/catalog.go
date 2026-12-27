@@ -174,7 +174,12 @@ func refreshThumbnails(ctx context.Context, wm wifiClient, cameraFolder string, 
 		if fileExists(out) {
 			continue
 		}
-		if err := wm.DownloadThumbnail(ctx, f.CameraPath, out); err != nil {
+		// The camera makes none for a RAW file, but its JPG shows the same
+		source := f.CameraPath
+		if stem, isRaw := strings.CutSuffix(source, ".GPR"); isRaw {
+			source = stem + ".JPG"
+		}
+		if err := wm.DownloadThumbnail(ctx, source, out); err != nil {
 			failed++
 			inARow++
 			continue

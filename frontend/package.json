@@ -71,6 +71,7 @@
       "extendInfo": {
         "NSBluetoothAlwaysUsageDescription": "Dropz connects to GoPro cameras over Bluetooth to manage and sync them.",
         "NSBluetoothPeripheralUsageDescription": "Dropz connects to GoPro cameras over Bluetooth to manage and sync them.",
+        "NSLocalNetworkUsageDescription": "Dropz downloads your clips over the camera's own WiFi network.",
         "NSLocationUsageDescription": "macOS requires location access to scan for the GoPro WiFi network.",
         "NSLocationWhenInUseUsageDescription": "macOS requires location access to scan for the GoPro WiFi network."
       }

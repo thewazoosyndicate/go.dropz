@@ -324,3 +324,23 @@ func TestRetrySurvivesRestart(t *testing.T) {
 		t.Error("the failed sync was forgotten")
 	}
 }
+
+func TestSwitchedOffSyncStillRunsWhatTheUserAsked(t *testing.T) {
+	c, st := newQueueCoordinator(t)
+	cfg := st.GetConfig()
+	cfg.SyncEnabled = false
+	if err := st.UpdateConfig(cfg); err != nil {
+		t.Fatal(err)
+	}
+
+	c.RequestAutoSync("cam1")
+	if _, ok := c.tryClaimCamera("cam1"); ok {
+		t.Fatal("automatic sync ran while switched off")
+	}
+	if _, err := c.ForceSync("cam1"); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := c.tryClaimCamera("cam1"); !ok {
+		t.Error("manual sync did not run")
+	}
+}

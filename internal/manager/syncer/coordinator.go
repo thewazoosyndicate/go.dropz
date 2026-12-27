@@ -7,7 +7,9 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/dropz/dropz/internal/ble"
@@ -620,6 +622,14 @@ func (c *Coordinator) stepWaitAP(r *syncRun) error {
 func (c *Coordinator) stepConnectWiFi(r *syncRun) error {
 	r.wifi = c.wifiFactory()
 
+	// Before joining: a join cut short can still go through afterwards, and
+	// would leave the computer on the camera's network
+	r.cleanup(func() {
+		if err := r.wifi.Disconnect(); err != nil {
+			c.log.Warn("Failed to disconnect from WiFi", "camera", r.task.CameraName, "err", err)
+		}
+	})
+
 	wifiCtx, cancel := context.WithTimeout(r.task.Ctx, time.Duration(max(r.config.ConnectTimeoutSeconds, minWiFiTimeoutSeconds))*time.Second)
 	defer cancel()
 
@@ -631,11 +641,6 @@ func (c *Coordinator) stepConnectWiFi(r *syncRun) error {
 	}
 	c.log.Info("WiFi connected to camera", "camera", r.camera.Camera.Name, "ssid", r.camera.Camera.WiFiSSID)
 
-	r.cleanup(func() {
-		if err := r.wifi.Disconnect(); err != nil {
-			c.log.Warn("Failed to disconnect from WiFi", "camera", r.task.CameraName, "err", err)
-		}
-	})
 	return nil
 }
 
@@ -648,6 +653,10 @@ func (c *Coordinator) stepAwaitAPI(r *syncRun) error {
 			return nil
 		}
 		if attempt == apiReadyAttempts {
+			// What macOS answers for a network the user did not allow
+			if runtime.GOOS == "darwin" && errors.Is(err, syscall.EHOSTUNREACH) {
+				return stepError{"macOS keeps Dropz off the camera's network. Allow it in System Settings, Privacy & Security, Local Network", err}
+			}
 			return fmt.Errorf("GoPro API not reachable after %d attempts: %w", attempt, err)
 		}
 		c.log.Debug("GoPro API not ready", "camera", r.task.CameraName, "attempt", attempt, "max", apiReadyAttempts, "err", err)

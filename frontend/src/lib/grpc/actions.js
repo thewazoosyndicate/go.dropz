@@ -3,7 +3,7 @@ import { getClient, proto } from './client.js';
 import { processCamera, processSyncQueueEntry } from './streams.js';
 import { updateDevice, setPairingInProgress, getAllDevices, findDeviceById, displayName as getDisplayName } from '../stores/devices.svelte.js';
 import { addOrUpdateSyncEntry, removeSyncEntry } from '../stores/sync.svelte.js';
-import { setAppConfig, setAutoSync, updateConfigField } from '../stores/config.svelte.js';
+import { setAppConfig, updateConfigField } from '../stores/config.svelte.js';
 import { addToast, addLog } from '../stores/ui.svelte.js';
 import { setVideos, setLoading } from '../stores/videos.svelte.js';
 import { setGroups, addOrUpdateGroup, removeGroup as removeGroupFromStore } from '../stores/groups.svelte.js';
@@ -200,24 +200,6 @@ export function forgetDevice(cameraId) {
     device.isManaged = false;
     device.isPaired = false;
     updateDevice({ ...device });
-  });
-}
-
-export function toggleAutoSync(enabled) {
-  const previousValue = !enabled;
-  setAutoSync(enabled);
-
-  const client = getClient();
-  const request = new proto.UpdateSettingRequest();
-  request.setSettingName('sync_enabled');
-  request.setBoolValue(enabled);
-
-  client.updateSetting(request, (error) => {
-    if (error) {
-      setAutoSync(previousValue);
-      return;
-    }
-    addLog(enabled ? 'Auto-sync enabled' : 'Auto-sync disabled', 'info');
   });
 }
 

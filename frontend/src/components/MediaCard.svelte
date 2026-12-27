@@ -54,7 +54,7 @@
     {/if}
 
     <div class="overlay">
-      {#if item.downloaded && item.isImage}
+      {#if item.downloaded && !item.canPreview}
         <button class="ctl" onclick={openFile} title="Open" aria-label="Open {item.name}">
           <i class="fas fa-image" aria-hidden="true"></i>
         </button>

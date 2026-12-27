@@ -13,6 +13,31 @@ import (
 	"github.com/dropz/dropz/internal/model"
 )
 
+// cameraTypes are GoPro's own formats, and MP4 which not every system's type
+// list has.
+var cameraTypes = map[string]string{
+	".mp4": "video/mp4",
+	".360": "video/x-gopro-360",
+	".jpg": "image/jpeg",
+	".gpr": "image/x-gopro-gpr",
+	".36p": "image/x-gopro-36p",
+}
+
+// mediaType is empty for what the library does not show.
+func mediaType(name string) string {
+	ext := strings.ToLower(filepath.Ext(name))
+	if t := cameraTypes[ext]; t != "" {
+		return t
+	}
+	t := mime.TypeByExtension(ext)
+	for _, kind := range []string{"video/", "image/", "audio/"} {
+		if strings.HasPrefix(t, kind) {
+			return t
+		}
+	}
+	return ""
+}
+
 // GetVideosByCamera scans the destination folder for media files and maps
 // them to cameras via WiFi SSID. Lives here because this package owns the
 // on-disk library layout (camera folders, catalog, thumbnails).
@@ -59,9 +84,8 @@ func (c *Coordinator) GetVideosByCamera(cameraID string, startDate, endDate time
 			if f.IsDir() {
 				continue
 			}
-			ext := strings.ToLower(filepath.Ext(f.Name()))
-			mimeType := mime.TypeByExtension(ext)
-			if !strings.HasPrefix(mimeType, "video/") && !strings.HasPrefix(mimeType, "image/") {
+			mimeType := mediaType(f.Name())
+			if mimeType == "" {
 				continue
 			}
 

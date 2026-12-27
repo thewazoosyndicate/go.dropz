@@ -4,7 +4,9 @@ package wifi
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -13,179 +15,198 @@ import (
 	"time"
 )
 
-// The missing helper is a static fact of the install; warn once per process,
-// not on every sync.
+const (
+	joinAttempts   = 5
+	addressTimeout = 15 * time.Second
+	leaveTimeout   = 25 * time.Second
+)
+
+// joined is the camera network this process put the computer on.
+var joined struct {
+	sync.Mutex
+	ssid string
+}
+
 var helperMissingOnce sync.Once
 
-// detectWiFiInterface finds the macOS Wi-Fi interface name (typically "en0")
-func detectWiFiInterface() (string, error) {
-	out, err := exec.Command("networksetup", "-listallhardwareports").CombinedOutput()
+func run(ctx context.Context, stdin, name string, args ...string) (string, error) {
+	cmd := exec.CommandContext(ctx, name, args...)
+	cmd.Stdin = strings.NewReader(stdin)
+	out, err := cmd.CombinedOutput()
+	text := strings.TrimSpace(string(out))
 	if err != nil {
-		return "", fmt.Errorf("failed to list hardware ports: %w", err)
+		return text, fmt.Errorf("%s: %w (%s)", filepath.Base(name), err, text)
 	}
-
-	lines := strings.Split(string(out), "\n")
-	for i, line := range lines {
-		if strings.Contains(line, "Wi-Fi") || strings.Contains(line, "AirPort") {
-			// The device line follows the "Hardware Port" line
-			for j := i + 1; j < len(lines); j++ {
-				if strings.HasPrefix(lines[j], "Device:") {
-					return strings.TrimSpace(strings.TrimPrefix(lines[j], "Device:")), nil
-				}
-			}
-		}
-	}
-	return "", fmt.Errorf("Wi-Fi interface not found")
+	return text, nil
 }
 
-// findWifiJoinHelper locates the compiled CoreWLAN helper (scripts/wifi_join.swift).
-// networksetup alone reports success without connecting on macOS 15, so the
-// helper scans with CoreWLAN until the AP is visible before connecting.
-func findWifiJoinHelper() (string, bool) {
-	candidates := []string{"bin/wifi_join", "../bin/wifi_join"}
-	if exe, err := os.Executable(); err == nil {
-		candidates = append(candidates, filepath.Join(filepath.Dir(exe), "wifi_join"))
+func wifiDevice(ctx context.Context) (string, error) {
+	out, err := run(ctx, "", "networksetup", "-listallhardwareports")
+	if err != nil {
+		return "", err
 	}
-	for _, p := range candidates {
-		if _, err := os.Stat(p); err == nil {
-			return p, true
-		}
+	if device := parseWiFiDevice(out); device != "" {
+		return device, nil
 	}
-	return "", false
+	return "", errors.New("this computer has no WiFi")
 }
 
-// Connect connects to a GoPro WiFi network. Prefers the CoreWLAN helper
-// when present; falls back to bare networksetup retries otherwise.
+// joinHelper is scripts/wifi_join.swift, built next to the backend.
+func joinHelper() string {
+	exe, err := os.Executable()
+	if err != nil {
+		return ""
+	}
+	path := filepath.Join(filepath.Dir(exe), "wifi_join")
+	if _, err := os.Stat(path); err != nil {
+		return ""
+	}
+	return path
+}
+
+// Connect joins a camera's network and returns once the camera handed out an
+// address: neither CoreWLAN nor networksetup can be trusted to say so.
 func (m *WiFiManager) Connect(ctx context.Context, ssid, password string) error {
 	m.log.Debug("Connecting to WiFi network", "ssid", ssid)
-
-	iface, err := detectWiFiInterface()
+	device, err := wifiDevice(ctx)
 	if err != nil {
-		return fmt.Errorf("failed to detect Wi-Fi interface: %w", err)
+		return err
+	}
+	// Failing to ask says nothing about the radio
+	if out, err := run(ctx, "", "networksetup", "-getairportpower", device); err == nil && parsePowerOff(out) {
+		return ErrRadioOff
+	}
+	// The address could not tell another camera's network from this one's
+	if hasCameraAddress(device) {
+		m.leave(ctx, device)
 	}
 
-	if helper, ok := findWifiJoinHelper(); ok {
-		m.log.Debug("Using CoreWLAN helper", "helper", helper, "interface", iface)
-		output, err := exec.CommandContext(ctx, helper, ssid, password, iface).CombinedOutput()
-		out := strings.TrimSpace(string(output))
-		if err == nil {
-			m.log.Debug("CoreWLAN helper connected", "output", out)
-			return nil
+	for attempt := 1; attempt <= joinAttempts; attempt++ {
+		if attempt > 1 {
+			if err := pause(ctx, 2*time.Second); err != nil {
+				return err
+			}
+		}
+		if err = m.join(ctx, device, ssid, password); err == nil {
+			joined.Lock()
+			joined.ssid = ssid
+			joined.Unlock()
+			if err = waitAddress(ctx, device, true, addressTimeout); err == nil {
+				return nil
+			}
 		}
 		if ctx.Err() != nil {
-			return fmt.Errorf("CoreWLAN helper failed: %w (%s)", err, out)
-		}
-		// Fall through: the retry loop below is a second chance, not a
-		// duplicate; helper failures include permission-gated scans.
-		m.log.Warn("CoreWLAN helper failed, falling back to networksetup", "err", err, "output", out)
-	} else {
-		helperMissingOnce.Do(func() {
-			m.log.Warn("CoreWLAN helper not found, falling back to networksetup", "note", "unreliable on macOS 15")
-		})
-	}
-
-	// Try to connect, retrying while the AP becomes visible
-	var lastErr error
-	for attempt := 1; attempt <= 10; attempt++ {
-		cmd := exec.CommandContext(ctx, "networksetup", "-setairportnetwork", iface, ssid, password)
-		if output, err := cmd.CombinedOutput(); err != nil {
-			lastErr = fmt.Errorf("%v (%s)", err, strings.TrimSpace(string(output)))
-			m.log.Debug("WiFi connection attempt failed", "reason", "exit_code", "attempt", attempt, "max", 10, "err", lastErr)
-		} else {
-			out := strings.TrimSpace(string(output))
-			// networksetup may print an error message even with exit code 0
-			if out != "" && !strings.Contains(strings.ToLower(out), "error") {
-				m.log.Debug("WiFi connection command succeeded", "output", out)
-			} else if strings.Contains(strings.ToLower(out), "error") {
-				// Exit code 0 but an error message on stdout
-				lastErr = fmt.Errorf("networksetup: %s", out)
-				m.log.Debug("WiFi connection attempt failed", "reason", "error_output", "attempt", attempt, "max", 10, "err", lastErr)
-				time.Sleep(2 * time.Second)
-				continue
-			}
-			lastErr = nil
-			break
-		}
-
-		select {
-		case <-ctx.Done():
 			return ctx.Err()
-		default:
-			time.Sleep(2 * time.Second)
 		}
+		m.log.Debug("WiFi join attempt failed", "ssid", ssid, "attempt", attempt, "max", joinAttempts, "err", err)
 	}
-
-	if lastErr != nil {
-		return fmt.Errorf("failed to connect to WiFi %s after 10 attempts: %w", ssid, lastErr)
-	}
-
-	// Poll until connected
-	for i := 0; i < 10; i++ {
-		if m.isConnectedTo(ssid) {
-			return nil
-		}
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(1 * time.Second):
-		}
-	}
-	return fmt.Errorf("timed out waiting for connection to %s", ssid)
+	return fmt.Errorf("failed to join %s after %d attempts: %w", ssid, joinAttempts, err)
 }
 
-// ReleaseCameraNetworks is a no-op on macOS: the join leaves no mark telling
-// a camera network from the user's own, so dropping one here would be a guess.
-func ReleaseCameraNetworks(context.Context) error { return nil }
-
-// Disconnect disconnects from the current GoPro WiFi network
-func (m *WiFiManager) Disconnect() error {
-	iface, err := detectWiFiInterface()
+func (m *WiFiManager) join(ctx context.Context, device, ssid, password string) error {
+	if helper := joinHelper(); helper != "" {
+		_, err := run(ctx, ssid+"\n"+password+"\n", helper, "join", device)
+		if err == nil || ctx.Err() != nil {
+			return err
+		}
+		m.log.Debug("CoreWLAN join failed, trying networksetup", "err", err)
+	} else {
+		helperMissingOnce.Do(func() { m.log.Warn("CoreWLAN helper not found, joins are less reliable") })
+	}
+	out, err := run(ctx, "", "networksetup", "-setairportnetwork", device, ssid, password)
 	if err != nil {
-		return fmt.Errorf("failed to detect Wi-Fi interface: %w", err)
+		// Without the arguments: they hold the password
+		return errors.New("networksetup could not run")
 	}
-
-	// Get current network to remove it from preferred list
-	cmd := exec.Command("networksetup", "-getairportnetwork", iface)
-	output, err := cmd.CombinedOutput()
-	if err != nil {
-		return fmt.Errorf("failed to get current network: %w", err)
+	if failure := joinFailure(out); failure != "" {
+		return errors.New(failure)
 	}
-
-	// Output format: "Current Wi-Fi Network: <SSID>"
-	out := strings.TrimSpace(string(output))
-	prefix := "Current Wi-Fi Network: "
-	if !strings.HasPrefix(out, prefix) {
-		// Not connected to any network
-		return nil
-	}
-	ssid := strings.TrimPrefix(out, prefix)
-
-	// Remove from preferred networks to disassociate
-	cmd = exec.Command("networksetup", "-removepreferredwirelessnetwork", iface, ssid)
-	if output, err := cmd.CombinedOutput(); err != nil {
-		m.log.Warn("Failed to remove preferred network", "ssid", ssid, "err", err, "output", strings.TrimSpace(string(output)))
-	}
-
 	return nil
 }
 
-// isConnectedTo checks if currently connected to the specified SSID
-func (m *WiFiManager) isConnectedTo(ssid string) bool {
-	iface, err := detectWiFiInterface()
+func hasCameraAddress(device string) bool {
+	iface, err := net.InterfaceByName(device)
 	if err != nil {
-		// Transient during association; the caller polls this in a loop
-		m.log.Debug("Failed to detect WiFi interface", "err", err)
 		return false
 	}
-
-	cmd := exec.Command("networksetup", "-getairportnetwork", iface)
-	output, err := cmd.CombinedOutput()
-	if err != nil {
-		m.log.Debug("Failed to check WiFi connection", "err", err, "output", strings.TrimSpace(string(output)))
-		return false
-	}
-
-	// Output format: "Current Wi-Fi Network: <SSID>"
-	out := strings.TrimSpace(string(output))
-	return strings.HasSuffix(out, ": "+ssid)
+	addrs, err := iface.Addrs()
+	return err == nil && onCameraNetwork(addrs)
 }
+
+func waitAddress(ctx context.Context, device string, onCamera bool, timeout time.Duration) error {
+	for deadline := time.Now().Add(timeout); hasCameraAddress(device) != onCamera; {
+		if time.Now().After(deadline) {
+			if onCamera {
+				return errors.New("joined, but the camera gave no address")
+			}
+			return errors.New("still on the camera's network")
+		}
+		if err := pause(ctx, 250*time.Millisecond); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func pause(ctx context.Context, d time.Duration) error {
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-time.After(d):
+		return nil
+	}
+}
+
+// Disconnect leaves the camera's network, and only that: the user may have
+// moved to another one meanwhile.
+func (m *WiFiManager) Disconnect() error {
+	ctx, cancel := context.WithTimeout(context.Background(), leaveTimeout)
+	defer cancel()
+	device, err := wifiDevice(ctx)
+	if err != nil {
+		return err
+	}
+
+	joined.Lock()
+	ssid := joined.ssid
+	joined.ssid = ""
+	joined.Unlock()
+	if ssid != "" {
+		// Or macOS comes back to it by itself. May need an administrator.
+		if _, err := run(ctx, "", "networksetup", "-removepreferredwirelessnetwork", device, ssid); err != nil {
+			m.log.Debug("Camera network stays in the known networks", "ssid", ssid, "err", err)
+		}
+	}
+	if !hasCameraAddress(device) {
+		return nil
+	}
+	m.leave(ctx, device)
+	return waitAddress(ctx, device, false, 5*time.Second)
+}
+
+// leave turns WiFi off and on, which makes macOS look for the user's network;
+// disassociating alone leaves the computer without any.
+func (m *WiFiManager) leave(ctx context.Context, device string) {
+	_, offErr := run(ctx, "", "networksetup", "-setairportpower", device, "off")
+	_ = pause(ctx, time.Second)
+	// Whatever happened: the user must not be left with WiFi off
+	onCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancel()
+	if _, err := run(onCtx, "", "networksetup", "-setairportpower", device, "on"); err != nil {
+		m.log.Warn("WiFi could not be turned back on", "err", err)
+	}
+	if offErr == nil {
+		_ = pause(ctx, 3*time.Second)
+	}
+	if hasCameraAddress(device) {
+		if helper := joinHelper(); helper != "" {
+			if _, err := run(ctx, "", helper, "leave", device); err != nil {
+				m.log.Debug("CoreWLAN could not leave the network", "err", err)
+			}
+		}
+	}
+}
+
+// ReleaseCameraNetworks is a no-op on macOS: a join leaves no mark telling a
+// camera network from the user's own, so dropping one here would be a guess.
+func ReleaseCameraNetworks(context.Context) error { return nil }

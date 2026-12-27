@@ -178,8 +178,7 @@ func localNameCandidates(f MediaFile, dupe bool) []string {
 		preferred, other = prefixed, bare
 	}
 	ext := filepath.Ext(preferred)
-	// UTC so the name survives the host changing time zone
-	stamped := strings.TrimSuffix(preferred, ext) + "_" + f.CreatedAt.UTC().Format("20060102-150405") + ext
+	stamped := strings.TrimSuffix(preferred, ext) + "_" + f.CreatedAt.Local().Format("20060102-150405") + ext
 	return []string{preferred, other, stamped}
 }
 
@@ -203,7 +202,18 @@ func HasClip(path string, f MediaFile) bool {
 	if f.Size > 0 {
 		return fi.Size() == f.Size
 	}
-	return fi.ModTime().Sub(f.CreatedAt).Abs() <= 2*time.Second
+	return sameStamp(fi.ModTime(), f.CreatedAt) || sameStamp(fi.ModTime(), misreadTime(f.CreatedAt))
+}
+
+func sameStamp(a, b time.Time) bool { return a.Sub(b).Abs() <= 2*time.Second }
+
+// fixStamp corrects the time of a file downloaded while camera times were
+// still misread.
+func fixStamp(path string, f MediaFile) {
+	wrong := misreadTime(f.CreatedAt)
+	if fi, err := os.Stat(path); err == nil && sameStamp(fi.ModTime(), wrong) && !sameStamp(wrong, f.CreatedAt) {
+		_ = os.Chtimes(path, f.CreatedAt, f.CreatedAt)
+	}
 }
 
 // rateMeter smooths throughput over successive byte counts; raw per-second
@@ -281,6 +291,7 @@ func (m *WiFiManager) planTransfer(dir string, media []MediaFile, names map[stri
 		st := FileStatus{Name: f.Name, CameraPath: f.CameraPath, Size: f.Size, State: FileQueued}
 		if HasClip(out, f) {
 			st.State, st.LocalPath = FileSkipped, out
+			fixStamp(out, f)
 		} else {
 			t.pending = append(t.pending, transferItem{media: f, out: out, slot: len(t.files), index: len(t.pending) + 1})
 			t.bytesTotal += max(f.Size, 0)

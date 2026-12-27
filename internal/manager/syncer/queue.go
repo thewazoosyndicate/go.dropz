@@ -282,22 +282,25 @@ func (c *Coordinator) enqueueDueRetries() {
 			c.clearRetry(id)
 			continue
 		}
-		if camera.Status.IsReachable && !c.db.IsCameraSyncPaused(id) {
+		if camera.Status.IsReachable && c.autoSyncAllowed(id) {
 			_, _ = c.enqueue(&model.SyncQueueEntry{CameraID: id, Priority: SyncPriorityAuto})
 		}
 	}
 }
 
+// autoSyncAllowed covers only syncs nobody asked for; a manual request runs
+// with sync switched off and in a paused group too.
+func (c *Coordinator) autoSyncAllowed(cameraID string) bool {
+	return c.db.GetConfig().SyncEnabled && !c.db.IsCameraSyncPaused(cameraID)
+}
+
 // syncWaiting reports whether a queued sync could start if the radio were
 // free. An entry for a camera that is away must not lock previews out.
 func (c *Coordinator) syncWaiting() bool {
-	if !c.db.GetConfig().SyncEnabled {
-		return false
-	}
 	for _, entry := range c.db.GetSyncQueue() {
 		camera, found := c.db.GetCameraByID(entry.CameraID)
 		if found && camera.InManagedPool() && camera.Status.IsReachable &&
-			(entry.Priority >= SyncPriorityManual || !c.db.IsCameraSyncPaused(entry.CameraID)) {
+			(entry.Priority >= SyncPriorityManual || c.autoSyncAllowed(entry.CameraID)) {
 			return true
 		}
 	}
@@ -313,10 +316,6 @@ func (c *Coordinator) ProcessSyncQueue() {
 	// (re)establishes here once it is in range and the radio is idle.
 	defer c.ensureArmedSessions()
 
-	if !c.db.GetConfig().SyncEnabled {
-		logging.Trace(c.log, "Sync disabled, skipping queue processing")
-		return
-	}
 	c.enqueueDueRetries()
 
 	// One radio: BLE and WiFi cannot serve two cameras at once
@@ -367,9 +366,8 @@ func (c *Coordinator) tryClaimCamera(cameraID string) (*SyncTask, bool) {
 		_ = c.db.RemoveSyncQueueEntry(cameraID)
 		return nil, false
 	}
-	// A paused group never auto-syncs; a manual request still does
-	if entry.Priority < SyncPriorityManual && c.db.IsCameraSyncPaused(cameraID) {
-		c.log.Debug("Auto sync dropped, group paused", camera.LogAttrs()...)
+	if entry.Priority < SyncPriorityManual && !c.autoSyncAllowed(cameraID) {
+		c.log.Debug("Auto sync dropped, switched off or group paused", camera.LogAttrs()...)
 		_ = c.db.RemoveSyncQueueEntry(cameraID)
 		return nil, false
 	}

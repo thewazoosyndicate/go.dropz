@@ -73,8 +73,7 @@ build-darwin-universal: wifi-helper
 	lipo -create bin/dropz-amd64 bin/dropz-arm64 -output bin/dropz
 	@rm bin/dropz-amd64 bin/dropz-arm64
 
-# CoreWLAN helper: networksetup alone reports success without connecting
-# on macOS 15; the helper scans until the AP is visible first.
+# networksetup alone reports success without connecting on macOS 15
 wifi-helper:
 	@echo "Building wifi_join helper..."
 	@mkdir -p bin

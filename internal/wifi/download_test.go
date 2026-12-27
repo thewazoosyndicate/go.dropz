@@ -16,7 +16,7 @@ import (
 	"time"
 )
 
-var shot = time.Unix(1700000000, 0)
+var shot = cameraTime(1700000000)
 
 func testManager(t *testing.T, h http.HandlerFunc) *WiFiManager {
 	t.Helper()

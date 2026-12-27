@@ -102,16 +102,20 @@ func LRVSidecarPath(destDir, localName string) string {
 	return filepath.Join(destDir, PreviewsDirName, base+".lrv")
 }
 
-// LRVCameraPath returns the camera path of a video's low-res proxy:
-// GoPro stores GL<id>.LRV beside GX/GH<id>.MP4. false when the file has
+// LRVCameraPath returns the camera path of a video's low-res proxy: GL<id>.LRV
+// beside GX/GH<id>.MP4, GS<id>.LRV beside a 360 clip. false when the file has
 // no proxy (photos, other formats).
 func LRVCameraPath(cameraPath string) (string, bool) {
 	dir, name := filepath.Split(cameraPath)
-	if !strings.HasSuffix(name, ".MP4") ||
-		(!strings.HasPrefix(name, "GX") && !strings.HasPrefix(name, "GH")) {
-		return "", false
+	ext := filepath.Ext(name)
+	stem := strings.TrimSuffix(name, ext)
+	switch {
+	case ext == ".MP4" && (strings.HasPrefix(name, "GX") || strings.HasPrefix(name, "GH")):
+		return dir + "GL" + stem[2:] + ".LRV", true
+	case ext == ".360" && strings.HasPrefix(name, "GS"):
+		return dir + stem + ".LRV", true
 	}
-	return dir + "GL" + strings.TrimSuffix(name[2:], ".MP4") + ".LRV", true
+	return "", false
 }
 
 // DownloadLRV fetches a video's LRV proxy to outPath (tmp + rename so
@@ -175,25 +179,19 @@ type GoProMediaList struct {
 	} `json:"media"`
 }
 
-// goProFile represents a file in the GoPro media list
+// goProFile is one entry of the media list; the camera sends numbers as text.
 type goProFile struct {
-	// Basic fields
-	Name       string      `json:"n"`
-	CreatedAt  json.Number `json:"cre"`
-	ModifiedAt json.Number `json:"mod"`
-	Size       json.Number `json:"s"`
+	Name      string      `json:"n"`
+	CreatedAt json.Number `json:"cre"`
+	Size      json.Number `json:"s"`
+	// "1": the photo has a RAW version beside it, which the list leaves out
+	Raw json.Number `json:"raw"`
 
-	// Optional fields
-	RawFlag    json.Number `json:"raw,omitempty"`
-	LastStatus json.Number `json:"ls,omitempty"`
-	GLRVersion json.Number `json:"glrv,omitempty"`
-
-	// Group file fields (for time lapse/burst photos)
-	FirstID    string   `json:"b,omitempty"`
-	LastID     string   `json:"l,omitempty"`
-	GroupID    string   `json:"g,omitempty"`
-	MissingIDs []string `json:"m,omitempty"`
-	FileType   string   `json:"t,omitempty"`
+	// Group entries only (burst, time lapse)
+	FirstID    string   `json:"b"`
+	LastID     string   `json:"l"`
+	GroupID    string   `json:"g"`
+	MissingIDs []string `json:"m"`
 }
 
 // MediaFile represents a media file on the GoPro
@@ -237,7 +235,8 @@ func (m *WiFiManager) get(ctx context.Context, timeout time.Duration, pathAndQue
 	return io.ReadAll(resp.Body)
 }
 
-// ListMedia returns every media file on the card.
+// ListMedia returns every media file on the card. Whatever the camera lists is
+// kept: skipping a type we do not know would lose it once the card is wiped.
 func (m *WiFiManager) ListMedia(ctx context.Context) ([]MediaFile, error) {
 	data, err := m.get(ctx, 10*time.Second, MediaListURL)
 	if err != nil {
@@ -248,65 +247,94 @@ func (m *WiFiManager) ListMedia(ctx context.Context) ([]MediaFile, error) {
 		return nil, fmt.Errorf("failed to decode media list: %w", err)
 	}
 
-	// Convert to our internal format
-	result := make([]MediaFile, 0)
+	var result []MediaFile
 	for _, media := range mediaList.Media {
 		for _, file := range media.FS {
-			// Skip directories or special files
-			if !strings.HasSuffix(strings.ToLower(file.Name), ".mp4") &&
-				!strings.HasSuffix(strings.ToLower(file.Name), ".jpg") {
-				continue
-			}
-
-			// Parse the creation time
-			createdInt, err := file.CreatedAt.Int64()
+			created, err := file.CreatedAt.Int64()
 			if err != nil {
-				// Per-item, skipped and continued
-				m.log.Warn("Failed to parse createdAt value", "file", file.Name, "value", file.CreatedAt, "err", err)
+				m.log.Warn("Media file skipped, bad creation time", "file", file.Name, "value", file.CreatedAt, "err", err)
 				continue
 			}
-			createdAtTime := time.Unix(createdInt, 0)
+			add := func(name string, size int64) {
+				path := media.Directory + "/" + name
+				result = append(result, MediaFile{
+					Name:       name,
+					URL:        m.baseURL + "/videos/DCIM/" + path,
+					CameraPath: path,
+					CreatedAt:  cameraTime(created),
+					Size:       size,
+				})
+			}
 
-			// For grouped items (burst, time lapse) "s" is the member count,
-			// not bytes (spec media list schema); per-member sizes are unknown.
-			isGroup := file.GroupID != ""
-			var sizeInt int64
-			if !isGroup {
-				sizeInt, err = file.Size.Int64()
+			// A group's "s" is its number of files; their sizes are unknown.
+			// It only names its first file, the others follow from b..l minus m.
+			if file.GroupID != "" {
+				add(file.Name, 0)
+				for _, member := range expandGroupMembers(file.Name, file.FirstID, file.LastID, file.MissingIDs) {
+					add(member, 0)
+				}
+				continue
+			}
+
+			size, err := file.Size.Int64()
+			if err != nil {
+				m.log.Warn("Media file skipped, bad size", "file", file.Name, "value", file.Size, "err", err)
+				continue
+			}
+			add(file.Name, size)
+
+			if raw := strings.TrimSuffix(file.Name, filepath.Ext(file.Name)) + ".GPR"; file.Raw == "1" && raw != file.Name {
+				size, err := m.fileSize(ctx, media.Directory+"/"+raw)
 				if err != nil {
-					m.log.Warn("Failed to parse size value", "file", file.Name, "value", file.Size, "err", err)
+					if ctx.Err() != nil {
+						return nil, ctx.Err()
+					}
+					m.log.Warn("RAW version not found on the camera", "file", raw, "err", err)
 					continue
 				}
-			}
-
-			// Build the download URL - using directory from media and filename
-			mediaURL := fmt.Sprintf("%s/videos/DCIM/%s/%s", m.baseURL, media.Directory, file.Name)
-
-			result = append(result, MediaFile{
-				Name:       file.Name,
-				URL:        mediaURL,
-				CameraPath: fmt.Sprintf("%s/%s", media.Directory, file.Name),
-				CreatedAt:  createdAtTime,
-				Size:       sizeInt,
-			})
-
-			// A grouped entry only lists its first member; the siblings must
-			// be extrapolated from b..l skipping m (spec media list schema).
-			if isGroup {
-				for _, member := range expandGroupMembers(file.Name, file.FirstID, file.LastID, file.MissingIDs) {
-					result = append(result, MediaFile{
-						Name:       member,
-						URL:        fmt.Sprintf("%s/videos/DCIM/%s/%s", m.baseURL, media.Directory, member),
-						CameraPath: fmt.Sprintf("%s/%s", media.Directory, member),
-						CreatedAt:  createdAtTime,
-						Size:       0,
-					})
-				}
+				add(raw, size)
 			}
 		}
 	}
-
 	return result, nil
+}
+
+// cameraTime reads a media list time: the camera's own wall clock, counted as
+// if it were UTC.
+func cameraTime(seconds int64) time.Time {
+	t := time.Unix(seconds, 0).UTC()
+	return time.Date(t.Year(), t.Month(), t.Day(), t.Hour(), t.Minute(), t.Second(), 0, time.Local)
+}
+
+// misreadTime is what t was taken for before cameraTime; files downloaded then
+// still carry it.
+func misreadTime(t time.Time) time.Time {
+	t = t.Local()
+	return time.Date(t.Year(), t.Month(), t.Day(), t.Hour(), t.Minute(), t.Second(), 0, time.UTC)
+}
+
+// fileSize asks for one byte, whose answer tells the size of the whole file.
+func (m *WiFiManager) fileSize(ctx context.Context, cameraPath string) (int64, error) {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, m.baseURL+"/videos/DCIM/"+cameraPath, nil)
+	if err != nil {
+		return 0, err
+	}
+	req.Header.Set("Range", "bytes=0-0")
+	resp, err := m.client.Do(req)
+	if err != nil {
+		return 0, err
+	}
+	defer resp.Body.Close()
+	switch resp.StatusCode {
+	case http.StatusPartialContent:
+		_, total, _ := strings.Cut(resp.Header.Get("Content-Range"), "/")
+		return strconv.ParseInt(total, 10, 64)
+	case http.StatusOK:
+		return max(resp.ContentLength, 0), nil
+	}
+	return 0, statusError{resp.StatusCode}
 }
 
 // expandGroupMembers returns the sibling filenames of a grouped media item.

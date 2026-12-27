@@ -1,5 +1,28 @@
 # TODO
 
+## Roadmap
+
+1. Lifecycle (PR #28)
+   - [x] Quit waits for the backend to leave the camera's WiFi and sleep it
+   - [x] Connect watchdog covers notification subscriptions
+   - [x] A connect that lands as the watchdog fires is never leaked
+   - [ ] Bench: quit mid-sync on Linux and macOS
+2. Sync integrity
+   - [ ] Never overwrite a local clip when the camera reuses a file name
+   - [ ] Never resume a partial that belongs to another clip
+   - [ ] Failed downloads fail the sync
+   - [ ] Detect new media against the last completed sync, retry with backoff
+   - [ ] A preview never drops a queued sync
+   - [ ] Stall timeout instead of a wall-clock limit on downloads
+3. Hardening
+   - [ ] Re-pairing keeps serial, model and firmware
+   - [ ] "Set time" setting is honoured
+   - [ ] Status check clears its own "not ready" error
+   - [ ] Store: backup, private file mode, no full rewrite per progress tick
+   - [ ] Tests for server and pairing
+   - [ ] Remove dead RPCs and constants
+4. Electron upgrade, own PR
+
 ## Sync follow-ups
 
 - Auto-retry after a failed sync: today nothing re-queues until new clips appear

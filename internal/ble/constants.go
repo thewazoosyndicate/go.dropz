@@ -73,7 +73,8 @@ const (
 	PairingTimeout          = 15 * time.Second
 	CameraReadyTimeout      = 10 * time.Second
 
-	// ConnectWatchdog bounds one whole connect+discover call.
+	// ConnectWatchdog bounds one whole GATT setup: connect, discovery and
+	// subscriptions.
 	//
 	// The driver's own Connect timeout is not enough: on macOS,
 	// adapter.Connect has been observed parking forever when CoreBluetooth

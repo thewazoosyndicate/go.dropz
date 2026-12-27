@@ -5,6 +5,7 @@ import (
 
 	"github.com/dropz/dropz/internal/ble"
 	"github.com/dropz/dropz/internal/manager/discovery"
+	"github.com/dropz/dropz/internal/wifi"
 )
 
 const (
@@ -18,12 +19,24 @@ func (m *GoProManager) Start() error {
 
 	m.ResetTransientStates()
 
+	// A crash or SIGKILL mid-sync leaves the host on a camera's AP, offline
+	if err := wifi.ReleaseCameraNetworks(m.ctx); err != nil {
+		m.log.Debug("Leftover camera networks not checked", "err", err)
+	}
+
 	m.wg.Add(3)
 	go m.startBackgroundScanner()
 	go m.deviceManager()
 	go m.statusCheckWorker()
 
 	return nil
+}
+
+// Cancel aborts running work without waiting for its teardown. Called before
+// the gRPC server drains, so an RPC blocked on ffmpeg or a pairing returns
+// instead of holding the drain open.
+func (m *GoProManager) Cancel() {
+	m.cancel()
 }
 
 // Stop stops the GoPro manager service

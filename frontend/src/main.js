@@ -260,6 +260,12 @@ app.on('ready', () => {
 });
 
 app.on('second-instance', () => {
+  // The lock is held until the backend is reaped: honour a relaunch that
+  // lands in that window instead of swallowing it.
+  if (isQuitting) {
+    app.relaunch();
+    return;
+  }
   if (!mainWindow) {
     createWindow();
     return;
@@ -280,10 +286,11 @@ app.on('activate', () => {
   }
 });
 
-// Grace period between SIGTERM and SIGKILL. A backend wedged in a stalled
-// BLE teardown ignores SIGTERM: it has already released the gRPC listener
-// but never finishes goProManager.Stop(), so it survives as an orphan.
-const SHUTDOWN_GRACE_MS = 3000;
+// Backstop between SIGTERM and SIGKILL. The backend needs the time: ending a
+// sync takes the host off the camera's WiFi and puts the camera to sleep, and
+// killing it earlier strands both. It bounds itself (shutdownTimeout in
+// cmd/dropz/main.go), so this must stay above that.
+const SHUTDOWN_GRACE_MS = 20000;
 
 function killChild(child) {
   try {
@@ -324,6 +331,7 @@ app.on('before-quit', (event) => {
   // this Electron exits immediately and any child that ignores SIGTERM is
   // orphaned onto the port.
   event.preventDefault();
+  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.hide();
 
   // Every child, not just the latest: a restart overwrote goBinary, so the
   // healthy backend was never the one that got signalled.

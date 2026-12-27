@@ -133,6 +133,10 @@ func (m *WiFiManager) Connect(ctx context.Context, ssid, password string) error 
 	return fmt.Errorf("timed out waiting for connection to %s", ssid)
 }
 
+// ReleaseCameraNetworks is a no-op on macOS: the join leaves no mark telling
+// a camera network from the user's own, so dropping one here would be a guess.
+func ReleaseCameraNetworks(context.Context) error { return nil }
+
 // Disconnect disconnects from the current GoPro WiFi network
 func (m *WiFiManager) Disconnect() error {
 	iface, err := detectWiFiInterface()

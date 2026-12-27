@@ -8,6 +8,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"syscall"
+	"time"
 
 	"github.com/dropz/dropz/internal/logging"
 	"github.com/dropz/dropz/internal/manager"
@@ -44,6 +45,11 @@ var (
 // gRPC address. Kept distinct from 1 so the host reports it instead of
 // restarting into the same collision forever.
 const exitAddrInUse = 3
+
+// shutdownTimeout bounds the whole teardown: a BLE call parked in the driver
+// cannot be interrupted and would keep the process alive as an orphan.
+// Must stay below SHUTDOWN_GRACE_MS in frontend/src/main.js.
+const shutdownTimeout = 15 * time.Second
 
 func main() {
 	flag.Parse()
@@ -163,7 +169,18 @@ func main() {
 	receivedSignal := <-sigChan
 	mainLog.Info("Shutting down on signal", "signal", receivedSignal.String())
 
-	dropzServer.Stop()
-	goProManager.Stop()
-	mainLog.Info("dropz has been shut down")
+	goProManager.Cancel()
+	stopped := make(chan struct{})
+	go func() {
+		dropzServer.Stop()
+		goProManager.Stop()
+		close(stopped)
+	}()
+	select {
+	case <-stopped:
+		mainLog.Info("dropz has been shut down")
+	case <-time.After(shutdownTimeout):
+		mainLog.Error("Shutdown timed out, exiting with work still running", "timeout", shutdownTimeout)
+		os.Exit(1)
+	}
 }

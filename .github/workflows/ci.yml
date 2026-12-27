@@ -48,6 +48,9 @@ jobs:
       - name: Build
         run: go build ./...
 
+      - name: Build the WiFi helper
+        run: make wifi-helper
+
       - name: Vet
         run: go vet ./...
 

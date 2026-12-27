@@ -1,5 +1,5 @@
 <script>
-  import { addToSyncQueue, cancelSync, toggleDeviceManaged, forgetDevice, setCameraAlias, moveCamerasToGroup } from '../lib/grpc/actions.js';
+  import { addToSyncQueue, cancelSync, toggleDeviceManaged, forgetDevice, setCameraAlias, moveCamerasToGroup, downloadOnlyOnCamera } from '../lib/grpc/actions.js';
   import { getSyncEntryForCamera, getQueuePosition, getActiveSyncEntry } from '../lib/stores/sync.svelte.js';
   import { getGroups } from '../lib/stores/groups.svelte.js';
   import { displayName, factoryName, findDeviceById } from '../lib/stores/devices.svelte.js';
@@ -41,12 +41,14 @@
     if (inQueue) return 'queued';
     if (device.lastSyncError) return 'failed';
     if (device.newMediaCount > 0) return 'new';
+    if (device.onlyOnCameraCount > 0) return 'older';
     return 'ok';
   });
 
   const BADGE = {
     ok: { tone: 'ok', label: 'Up to date' },
     new: { tone: 'info', label: 'new' },
+    older: { tone: 'idle', label: 'Older files left' },
     queued: { tone: 'idle', label: 'Queued' },
     syncing: { tone: 'busy', label: 'Syncing' },
     failed: { tone: 'error', label: 'Failed' },
@@ -146,6 +148,16 @@
       onclick: () => forgetDevice(device.id) },
   ]);
 
+  let onlyOnCamera = $derived(`${plural(device.onlyOnCameraCount, 'file')} only on the camera`);
+
+  async function getOlder() {
+    try {
+      await downloadOnlyOnCamera(device.id);
+    } catch (e) {
+      addToast(e.details || e.message || 'Download failed', 'error');
+    }
+  }
+
   function handleSettings() {
     openCameraSettings({ type: 'camera', id: device.id, name, referenceCameraId: device.id });
   }
@@ -243,6 +255,8 @@
             <i class="fas fa-triangle-exclamation" aria-hidden="true"></i> Last sync failed
           {:else if device.newMediaCount > 0}
             <i class="fas fa-video" aria-hidden="true"></i> {plural(device.newMediaCount, 'new clip')} when it left
+          {:else if device.onlyOnCameraCount > 0}
+            <i class="fas fa-circle-info" aria-hidden="true"></i> {onlyOnCamera}
           {:else}
             <i class="fas fa-check" aria-hidden="true"></i> Up to date when it left
           {/if}
@@ -255,6 +269,11 @@
       <div class="block busy">
         <div class="headline"><i class="fas fa-spinner fa-spin" aria-hidden="true"></i> Pairing</div>
         <span class="detail">Confirm on the camera screen if it asks.</span>
+      </div>
+    {:else if state === 'older'}
+      <div class="block idle">
+        <div class="headline"><i class="fas fa-circle-info" aria-hidden="true"></i> {onlyOnCamera}</div>
+        <span class="detail">No new clips. A sync takes clips from {windowText}, get the others before you format the card.</span>
       </div>
     {:else}
       <div class="block ok">
@@ -277,6 +296,11 @@
       <Button grow onclick={() => openActivity(device.id)}>What happened</Button>
     {:else if state === 'new'}
       <Button variant="success" grow onclick={() => addToSyncQueue(device.id)}>Sync now</Button>
+      <Button icon="fa-photo-film" title="Browse media" onclick={() => openLibrary(device.id)} disabled={!device.id} />
+      <Button icon="fa-sliders-h" title="Camera settings" onclick={handleSettings} />
+    {:else if state === 'older'}
+      <Button variant="primary" icon="fa-download" grow onclick={getOlder}>Get {plural(device.onlyOnCameraCount, 'file')}{device.onlyOnCameraBytes > 0 ? ` (${formatBytes(device.onlyOnCameraBytes)})` : ''}</Button>
+      <Button icon="fa-rotate" title="Check for new clips" onclick={() => addToSyncQueue(device.id)} />
       <Button icon="fa-photo-film" title="Browse media" onclick={() => openLibrary(device.id)} disabled={!device.id} />
       <Button icon="fa-sliders-h" title="Camera settings" onclick={handleSettings} />
     {:else if state === 'away'}

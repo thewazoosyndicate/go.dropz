@@ -46,6 +46,8 @@ function processCamera(camera) {
       lastSyncError: status ? status.getLastSyncError() : null,
       previewEnabled: status ? status.getPreviewEnabled() : false,
       newMediaCount: status ? status.getNewMediaCount() : 0,
+      onlyOnCameraCount: status ? status.getOnlyOnCameraCount() : 0,
+      onlyOnCameraBytes: status ? status.getOnlyOnCameraBytes() : 0,
     };
   } catch (error) {
     console.error('Error processing camera:', error);

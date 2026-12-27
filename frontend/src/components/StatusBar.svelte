@@ -52,6 +52,8 @@
     if (failed > 0) return { icon: 'fa-triangle-exclamation', cls: 'attention', label: `${failed} ${failed === 1 ? 'camera needs' : 'cameras need'} attention` };
     const fresh = managed.reduce((n, d) => n + (d.newMediaCount || 0), 0);
     if (fresh > 0) return { icon: 'fa-video', cls: 'fresh', label: `${fresh} new on camera` };
+    const left = managed.reduce((n, d) => n + (d.onlyOnCameraCount || 0), 0);
+    if (left > 0) return { icon: 'fa-circle-info', cls: '', label: `${left} older ${left === 1 ? 'file' : 'files'} only on camera` };
     const latest = managed.map(d => d.lastSynced).filter(Boolean).sort((a, b) => b - a)[0];
     const ago = formatTimeAgo(latest);
     return { icon: 'fa-check', cls: 'ok', label: ago ? `Up to date · ${ago}` : 'Ready' };

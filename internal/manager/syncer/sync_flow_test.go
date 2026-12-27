@@ -54,6 +54,7 @@ type fakeWiFi struct {
 	downloadErr error
 	onList      func()
 	connectErr  error
+	older       []wifi.MediaFile
 }
 
 func (f *fakeWiFi) Connect(context.Context, string, string) error { return f.connectErr }
@@ -65,7 +66,7 @@ func (f *fakeWiFi) ListMedia(context.Context) ([]wifi.MediaFile, error) {
 	if f.onList != nil {
 		f.onList()
 	}
-	return []wifi.MediaFile{{Name: "GX010001.MP4", CameraPath: "100GOPRO/GX010001.MP4", Size: 42, CreatedAt: time.Now()}}, nil
+	return append([]wifi.MediaFile{{Name: "GX010001.MP4", CameraPath: "100GOPRO/GX010001.MP4", Size: 42, CreatedAt: time.Now()}}, f.older...), nil
 }
 func (f *fakeWiFi) SetTurboTransfer(context.Context, bool) error { return nil }
 func (f *fakeWiFi) Download(_ context.Context, dir string, media []wifi.MediaFile, _ map[string]string, progress wifi.ProgressFunc) (wifi.DownloadSummary, error) {
@@ -632,5 +633,19 @@ func TestMissingLibraryIsAnErrorOnceSynced(t *testing.T) {
 	_ = c.db.MarkCameraSyncedByID("cam1")
 	if _, _, err := c.GetVideosByCamera("", time.Time{}, time.Time{}, 0, 0); err == nil {
 		t.Error("a library that vanished must not look empty")
+	}
+}
+
+func TestSyncCountsWhatOnlyTheCameraHas(t *testing.T) {
+	c, _, fw, task := newFlowCoordinator(t)
+	fw.older = []wifi.MediaFile{{Name: "GX010000.MP4", CameraPath: "100GOPRO/GX010000.MP4", Size: 7, CreatedAt: time.Now().AddDate(0, -1, 0)}}
+
+	c.syncSem <- struct{}{}
+	c.PerformCameraSync(task)
+
+	cs, _ := c.db.GetCameraByID("cam1")
+	if cs.Metadata.OnlyOnCameraFiles != 1 || cs.Metadata.OnlyOnCameraBytes != 7 {
+		t.Errorf("left on camera = %d files, %d bytes, want 1 and 7",
+			cs.Metadata.OnlyOnCameraFiles, cs.Metadata.OnlyOnCameraBytes)
 	}
 }

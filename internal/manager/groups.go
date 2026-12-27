@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/dropz/dropz/internal/manager/syncer"
 	"github.com/dropz/dropz/internal/model"
 	"github.com/google/uuid"
 )
@@ -122,11 +121,7 @@ func (m *GoProManager) SetGroupSync(groupID string, paused, exclusive bool) ([]*
 	if err := m.db.SetGroupSync(groupID, paused, exclusive); err != nil {
 		return nil, err
 	}
-	for _, entry := range m.db.GetSyncQueue() {
-		if entry.Priority < syncer.SyncPriorityManual && m.db.IsCameraSyncPaused(entry.CameraID) {
-			_ = m.db.RemoveSyncQueueEntry(entry.CameraID)
-		}
-	}
+	m.syncCoordinator.DropPausedAutoSyncs()
 	m.log.Info("Group sync changed", "group_id", groupID, "paused", paused, "exclusive", exclusive)
 	m.notify()
 	return m.db.GetAllGroups(), nil

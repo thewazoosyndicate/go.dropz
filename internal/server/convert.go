@@ -82,6 +82,7 @@ func toProtoSyncQueueEntry(e *model.SyncQueueEntry) *protocol.SyncQueueEntry {
 		Files:            toProtoSyncFiles(e.Files),
 		StepIndex:        e.StepIndex,
 		StepCount:        e.StepCount,
+		Preview:          e.Preview,
 	}
 	if !e.StartedAt.IsZero() {
 		out.StartedAt = timestamppb.New(e.StartedAt)

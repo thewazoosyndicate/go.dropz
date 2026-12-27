@@ -3,8 +3,8 @@
   // phase timings.
   import { findDeviceById, displayName } from '../lib/stores/devices.svelte.js';
   import { describeSession } from '../lib/stores/sync.svelte.js';
-  import { addToSyncQueue } from '../lib/grpc/actions.js';
-  import { openLibrary } from '../lib/stores/ui.svelte.js';
+  import { addToSyncQueue, requestMediaDownload } from '../lib/grpc/actions.js';
+  import { addToast, openLibrary } from '../lib/stores/ui.svelte.js';
   import { formatDayLabel, formatClock, formatDuration, plural } from '../lib/format.js';
   import SyncFileRow from './SyncFileRow.svelte';
   import PhaseStepper from './PhaseStepper.svelte';
@@ -37,7 +37,10 @@
   });
 
   let hasFiles = $derived(session.files.length > 0);
-  let canRetry = $derived(session.outcome === 'failed' && device?.isReachable && !device?.isSyncing);
+  let missing = $derived(session.files.filter(f => f.state !== 'done' && f.state !== 'skipped').map(f => f.cameraPath));
+  // A selection that failed before its files were known cannot be repeated
+  let canRetry = $derived(session.outcome === 'failed' && device?.isReachable && !device?.isSyncing
+    && (!session.selection || missing.length > 0));
   // The phase that was running when a failed sync stopped
   let failedPhase = $derived(session.outcome === 'failed' && session.phases.length
     ? session.phases[session.phases.length - 1].phase : '');
@@ -52,6 +55,10 @@
   }
   function retry(e) {
     e.stopPropagation();
+    if (session.selection) {
+      requestMediaDownload(session.cameraId, missing).catch(err => addToast(err.message || 'Retry failed', 'error'));
+      return;
+    }
     addToSyncQueue(device.macAddress);
   }
 </script>

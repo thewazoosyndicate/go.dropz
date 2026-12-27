@@ -19,7 +19,6 @@ import (
 type fakeBLE struct {
 	connects    atomic.Int32
 	disconnects atomic.Int32
-	forgets     atomic.Int32
 	// set to fail Connect with this error
 	connectErr error
 	// merged into QueryStatuses responses (busy/encoding stay idle)
@@ -42,7 +41,6 @@ func (f *fakeBLE) QueryStatuses(string, []byte) (map[byte][]byte, error) {
 	return out, nil
 }
 func (f *fakeBLE) WaitForWiFiAPReady(string, time.Duration) error { return nil }
-func (f *fakeBLE) ForgetDevice(string) error                      { f.forgets.Add(1); return nil }
 func (f *fakeBLE) SetAPControl(string, ble.WiFiAPMode) error      { return nil }
 
 // fakeWiFi serves one media file and records download selections.
@@ -51,7 +49,10 @@ type fakeWiFi struct {
 	disconnects     atomic.Int32
 	factoryCalls    atomic.Int32
 	// non-zero FileCount: reported to the progress callback once
-	progress wifi.DownloadProgress
+	progress    wifi.DownloadProgress
+	failed      int
+	downloadErr error
+	onList      func()
 }
 
 func (f *fakeWiFi) Connect(context.Context, string, string) error { return nil }
@@ -60,18 +61,24 @@ func (f *fakeWiFi) GetCameraStatus(context.Context) (map[string]interface{}, err
 	return map[string]interface{}{}, nil
 }
 func (f *fakeWiFi) ListMedia(context.Context) ([]wifi.MediaFile, error) {
+	if f.onList != nil {
+		f.onList()
+	}
 	return []wifi.MediaFile{{Name: "GX010001.MP4", CameraPath: "100GOPRO/GX010001.MP4", Size: 42, CreatedAt: time.Now()}}, nil
 }
 func (f *fakeWiFi) SetTurboTransfer(context.Context, bool) error { return nil }
-func (f *fakeWiFi) DownloadVideos(_ context.Context, destDir string, _ int, fileNames []string, progress wifi.ProgressFunc) ([]string, error) {
-	f.downloadedNames = fileNames
+func (f *fakeWiFi) Download(_ context.Context, dir string, media []wifi.MediaFile, _ map[string]string, progress wifi.ProgressFunc) (wifi.DownloadSummary, error) {
+	for _, m := range media {
+		f.downloadedNames = append(f.downloadedNames, m.Name)
+	}
 	if progress != nil && f.progress.FileCount > 0 {
 		progress(f.progress)
 	}
 	// The skip guard's catalog check stats this file; a fake download
 	// must leave it on disk like the real one does.
-	_ = os.WriteFile(filepath.Join(destDir, "GX010001.MP4"), []byte("x"), 0644)
-	return []string{"GX010001.MP4"}, nil
+	_ = os.WriteFile(filepath.Join(dir, "GX010001.MP4"), make([]byte, 42), 0644)
+	summary := wifi.DownloadSummary{Downloaded: len(media), Failed: f.failed}
+	return summary, f.downloadErr
 }
 func (f *fakeWiFi) DownloadThumbnail(context.Context, string, string) error { return nil }
 func (f *fakeWiFi) DownloadLRV(_ context.Context, _, outPath string) error {
@@ -107,7 +114,7 @@ func newFlowCoordinator(t *testing.T) (*Coordinator, *fakeBLE, *fakeWiFi, *SyncT
 	if err := st.AddSyncQueueEntry(entry("cam1")); err != nil {
 		t.Fatal(err)
 	}
-	task, ok := c.tryClaimCamera(entry("cam1"))
+	task, ok := c.tryClaimCamera("cam1")
 	if !ok {
 		t.Fatal("claim failed")
 	}
@@ -256,11 +263,6 @@ func TestPerformCameraSyncBondRejectedKeepsPairing(t *testing.T) {
 	c.syncSem <- struct{}{}
 	c.PerformCameraSync(task)
 
-	// Forgetting here manufactured the HERO13 bond-store bloat; the bond
-	// and the paired flag must both survive a rejected connect.
-	if fb.forgets.Load() != 0 {
-		t.Error("bond rejection must never forget the bond")
-	}
 	cs, _ := c.db.GetCameraByID("cam1")
 	if !cs.Status.IsPaired {
 		t.Error("bond rejection must keep the paired flag")
@@ -470,7 +472,8 @@ func TestSecondSyncSkipsAfterFullSync(t *testing.T) {
 		t.Fatal("first sync must run the full cycle")
 	}
 
-	task2, ok := c.tryClaimCamera(entry("cam1"))
+	_ = c.db.AddSyncQueueEntry(entry("cam1"))
+	task2, ok := c.tryClaimCamera("cam1")
 	if !ok {
 		t.Fatal("second claim failed")
 	}
@@ -479,5 +482,81 @@ func TestSecondSyncSkipsAfterFullSync(t *testing.T) {
 
 	if fw.factoryCalls.Load() != 1 {
 		t.Error("second sync must skip using the baseline stored by the first")
+	}
+}
+
+func TestFailedFilesFailTheSync(t *testing.T) {
+	cases := []struct {
+		name   string
+		failed int
+		err    error
+		want   string
+	}{
+		{"some files", 2, nil, "2 of 3 files failed to download"},
+		{"disk full", 1, fmt.Errorf("x: %w", wifi.ErrDiskFull), "Destination disk is full"},
+		{"link lost", 1, fmt.Errorf("x: %w", wifi.ErrLinkLost), "Lost the camera's WiFi during the download"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			c, _, fw, task := newFlowCoordinator(t)
+			fw.failed, fw.downloadErr = tc.failed, tc.err
+
+			c.syncSem <- struct{}{}
+			c.PerformCameraSync(task)
+
+			cs, _ := c.db.GetCameraByID("cam1")
+			if cs.Status.IsSynced || cs.Status.LastSyncError != tc.want {
+				t.Errorf("synced=%v error=%q, want a failure saying %q", cs.Status.IsSynced, cs.Status.LastSyncError, tc.want)
+			}
+			if s := c.db.GetSyncHistory(1, "")[0]; s.Outcome != model.SyncOutcomeFailed {
+				t.Errorf("outcome = %s", s.Outcome)
+			}
+			if cs.Metadata.SyncedSpaceKB != 0 {
+				t.Error("a failed sync must not move the baseline")
+			}
+			if _, retrying := c.retries["cam1"]; !retrying {
+				t.Error("no retry scheduled")
+			}
+		})
+	}
+}
+
+// A clip shot while the sync downloads is not in the media list: it must
+// still differ from the stored baseline.
+func TestBaselinePredatesMediaList(t *testing.T) {
+	c, fb, fw, task := newFlowCoordinator(t)
+	fb.statuses = map[byte][]byte{
+		ble.StatusNumTotalPhotos:    be32t(10),
+		ble.StatusNumTotalVideos:    be32t(5),
+		ble.StatusSDCardRemainingKB: be32t(1000 * 1024),
+	}
+	fw.onList = func() { fb.statuses[ble.StatusNumTotalVideos] = be32t(6) }
+
+	c.syncSem <- struct{}{}
+	c.PerformCameraSync(task)
+
+	cs, _ := c.db.GetCameraByID("cam1")
+	if cs.Metadata.SyncedNumVideos != 5 {
+		t.Errorf("baseline videos = %d, want the 5 the list was made from", cs.Metadata.SyncedNumVideos)
+	}
+}
+
+func TestSelectionLeavesSyncHealthAlone(t *testing.T) {
+	c, _, fw, task := newFlowCoordinator(t)
+	task.FileNames = []string{"GX010001.MP4"}
+	_ = c.db.SetLastSyncErrorByID("cam1", "earlier failure")
+	fw.failed = 1
+
+	c.syncSem <- struct{}{}
+	c.PerformCameraSync(task)
+
+	if cs, _ := c.db.GetCameraByID("cam1"); cs.Status.LastSyncError != "earlier failure" {
+		t.Errorf("error = %q, want the full sync's", cs.Status.LastSyncError)
+	}
+	if s := c.db.GetSyncHistory(1, "")[0]; s.Outcome != model.SyncOutcomeFailed || s.Error == "" {
+		t.Errorf("history = %+v, want the failed selection", s)
+	}
+	if len(c.retries) != 0 {
+		t.Error("a selection must not schedule a full retry")
 	}
 }

@@ -48,8 +48,8 @@ func (m *GoProManager) Stop() {
 	// the link out from under live downloads and skipped the .partial
 	// cleanup. ble.Stop last closes whatever connections remain.
 	m.cancel()
+	m.wg.Wait() // first: the device manager is what starts syncs
 	m.syncCoordinator.Wait()
-	m.wg.Wait()
 	_ = m.ble.Stop()
 
 	m.log.Info("GoPro manager stopped")
@@ -97,8 +97,7 @@ func (m *GoProManager) deviceManager() {
 			if m.db.GetConfig().StatusCheckIntervalSeconds > 0 {
 				m.enqueueStatusChecks()
 			}
-		case <-m.immediateSyncTrigger:
-			m.log.Debug("Immediate sync triggered - processing sync queue")
+		case <-m.syncCoordinator.Wakeups():
 			m.syncCoordinator.ProcessSyncQueue()
 		case <-unreachableTicker.C:
 			config := m.db.GetConfig()

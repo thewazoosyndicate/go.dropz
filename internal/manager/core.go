@@ -37,8 +37,7 @@ type GoProManager struct {
 	pairingMu sync.Mutex
 
 	// Channels for the deviceManager select loop
-	immediateSyncTrigger chan struct{}
-	statusCheckRequest   chan string
+	statusCheckRequest chan string
 
 	// Component managers
 	syncCoordinator    *syncer.Coordinator
@@ -134,14 +133,13 @@ func NewGoProManager(dbPath, destinationDir string, log *slog.Logger, logLevel *
 	}
 
 	manager := &GoProManager{
-		ctx:                  ctx,
-		cancel:               cancel,
-		ble:                  bleManager,
-		db:                   db,
-		log:                  mlog,
-		logLevel:             logLevel,
-		immediateSyncTrigger: make(chan struct{}, 1),
-		statusCheckRequest:   make(chan string, 8),
+		ctx:                ctx,
+		cancel:             cancel,
+		ble:                bleManager,
+		db:                 db,
+		log:                mlog,
+		logLevel:           logLevel,
+		statusCheckRequest: make(chan string, 8),
 	}
 
 	// Armed preview sessions are view-scoped intent (the camera's library
@@ -259,7 +257,7 @@ func (m *GoProManager) GetManagedCameras() []*model.ManagedCamera {
 
 // GetSyncQueue returns the current sync queue
 func (m *GoProManager) GetSyncQueue() []*model.SyncQueueEntry {
-	return m.db.GetSyncQueue()
+	return m.syncCoordinator.Queue()
 }
 
 // GetGroups returns all groups
@@ -438,19 +436,7 @@ func (m *GoProManager) PairCamera(cameraID string) (*model.ManagedCamera, error)
 
 // ForceSync adds a camera to the sync queue for immediate synchronization
 func (m *GoProManager) ForceSync(cameraID string) (*model.SyncQueueEntry, error) {
-	syncEntry, err := m.syncCoordinator.ForceSync(cameraID)
-	if err != nil {
-		return nil, err
-	}
-
-	select {
-	case m.immediateSyncTrigger <- struct{}{}:
-		m.log.Debug("Immediate sync trigger sent for manual sync request")
-	default:
-		m.log.Debug("Immediate sync trigger channel full, sync will be picked up by next cycle")
-	}
-
-	return syncEntry, nil
+	return m.syncCoordinator.ForceSync(cameraID)
 }
 
 // CancelSync cancels an ongoing sync operation and removes the camera from the sync queue

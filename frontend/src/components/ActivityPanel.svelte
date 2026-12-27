@@ -3,7 +3,7 @@
   import SessionRow from './SessionRow.svelte';
   import DiagnosticsLog from './DiagnosticsLog.svelte';
   import Button from './ui/Button.svelte';
-  import { getSyncQueue, getSyncHistory, isHistoryLoaded } from '../lib/stores/sync.svelte.js';
+  import { getSyncQueue, getActiveSyncEntry, getSyncHistory, isHistoryLoaded } from '../lib/stores/sync.svelte.js';
   import { getManagedDevices, findDeviceById, displayName } from '../lib/stores/devices.svelte.js';
   import { getActivityTarget, clearActivityTarget, getLogsExpanded, setLogsExpanded } from '../lib/stores/ui.svelte.js';
   import { loadSyncHistory } from '../lib/grpc/history.js';
@@ -29,13 +29,14 @@
     .map(d => ({ id: d.id, name: displayName(d) }))
     .sort((a, b) => a.name.localeCompare(b.name)));
 
-  let queue = $derived(getSyncQueue().filter(e => filter === 'all' || filter === 'attention' ? true : e.cameraId === filter));
+  let entries = $derived.by(() => {
+    const active = getActiveSyncEntry();
+    return active?.preview ? [active, ...getSyncQueue()] : getSyncQueue();
+  });
+  let queue = $derived(entries.filter(e => filter === 'all' || filter === 'attention' ? true : e.cameraId === filter));
   // Running first, then waiting in queue order
-  let now = $derived([...queue].sort((a, b) => {
-    const ra = findDeviceById(a.cameraId)?.isSyncing ? 0 : 1;
-    const rb = findDeviceById(b.cameraId)?.isSyncing ? 0 : 1;
-    return ra - rb;
-  }));
+  let now = $derived([...queue].sort((a, b) =>
+    (a.preview || a.startedAt ? 0 : 1) - (b.preview || b.startedAt ? 0 : 1)));
 
   let sessions = $derived(getSyncHistory().filter(s => {
     if (filter === 'attention') return s.outcome === 'failed' || s.filesFailed > 0;
@@ -69,7 +70,7 @@
         <p class="quiet">Nothing running. Syncs start on their own when a managed camera has new clips.</p>
       {:else}
         <div class="stack">
-          {#each now as entry (entry.cameraId)}
+          {#each now as entry (entry.cameraId + (entry.preview ? ':preview' : ''))}
             <ActiveSyncCard {entry} />
           {/each}
         </div>

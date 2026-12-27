@@ -3842,7 +3842,8 @@ proto.dropz.SyncQueueEntry.toObject = function(includeInstance, msg) {
     filesList: jspb.Message.toObjectList(msg.getFilesList(),
     proto.dropz.SyncFile.toObject, includeInstance),
     stepIndex: jspb.Message.getFieldWithDefault(msg, 18, 0),
-    stepCount: jspb.Message.getFieldWithDefault(msg, 19, 0)
+    stepCount: jspb.Message.getFieldWithDefault(msg, 19, 0),
+    preview: jspb.Message.getBooleanFieldWithDefault(msg, 20, false)
   };
 
   if (includeInstance) {
@@ -3958,6 +3959,10 @@ proto.dropz.SyncQueueEntry.deserializeBinaryFromReader = function(msg, reader) {
     case 19:
       var value = /** @type {number} */ (reader.readInt32());
       msg.setStepCount(value);
+      break;
+    case 20:
+      var value = /** @type {boolean} */ (reader.readBool());
+      msg.setPreview(value);
       break;
     default:
       reader.skipField();
@@ -4122,6 +4127,13 @@ proto.dropz.SyncQueueEntry.serializeBinaryToWriter = function(message, writer) {
   if (f !== 0) {
     writer.writeInt32(
       19,
+      f
+    );
+  }
+  f = message.getPreview();
+  if (f) {
+    writer.writeBool(
+      20,
       f
     );
   }
@@ -4545,6 +4557,24 @@ proto.dropz.SyncQueueEntry.prototype.getStepCount = function() {
  */
 proto.dropz.SyncQueueEntry.prototype.setStepCount = function(value) {
   return jspb.Message.setProto3IntField(this, 19, value);
+};
+
+
+/**
+ * optional bool preview = 20;
+ * @return {boolean}
+ */
+proto.dropz.SyncQueueEntry.prototype.getPreview = function() {
+  return /** @type {boolean} */ (jspb.Message.getBooleanFieldWithDefault(this, 20, false));
+};
+
+
+/**
+ * @param {boolean} value
+ * @return {!proto.dropz.SyncQueueEntry} returns this
+ */
+proto.dropz.SyncQueueEntry.prototype.setPreview = function(value) {
+  return jspb.Message.setProto3BooleanField(this, 20, value);
 };
 
 

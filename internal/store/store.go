@@ -373,6 +373,19 @@ func (db *Store) MutateSyncQueueEntry(cameraID string, mutate func(*model.SyncQu
 	return false, nil
 }
 
+// UpdateSyncProgress changes a queued entry in memory only. Progress ticks
+// every second and means nothing after a restart.
+func (db *Store) UpdateSyncProgress(cameraID string, mutate func(*model.SyncQueueEntry)) {
+	db.mutex.Lock()
+	defer db.mutex.Unlock()
+	for _, existing := range db.syncQueue {
+		if existing.CameraID == cameraID {
+			mutate(existing)
+			return
+		}
+	}
+}
+
 // GetSyncQueue returns the current sync queue, sorted by priority (highest first) then by queued time
 func (db *Store) GetSyncQueue() []*model.SyncQueueEntry {
 	db.mutex.RLock()
@@ -758,6 +771,23 @@ func (db *Store) ResetTransientStates() error {
 			cameraState.Status.IsReachable = false
 			changesMade = true
 		}
+	}
+
+	// A sync cut short by a crash starts over: keep the request, drop its
+	// progress.
+	for i, e := range db.syncQueue {
+		if e.StartedAt.IsZero() {
+			continue
+		}
+		db.syncQueue[i] = &model.SyncQueueEntry{
+			CameraID:         e.CameraID,
+			QueuedAt:         e.QueuedAt,
+			Priority:         e.Priority,
+			CurrentOperation: "Waiting to start",
+			FileNames:        e.FileNames,
+			CatalogOnly:      e.CatalogOnly,
+		}
+		changesMade = true
 	}
 
 	if changesMade {

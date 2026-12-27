@@ -1,6 +1,7 @@
 package manager
 
 import (
+	"context"
 	"io"
 	"log/slog"
 	"path/filepath"
@@ -8,6 +9,7 @@ import (
 	"time"
 
 	"github.com/dropz/dropz/internal/ble"
+	"github.com/dropz/dropz/internal/manager/syncer"
 	"github.com/dropz/dropz/internal/model"
 	"github.com/dropz/dropz/internal/store"
 )
@@ -19,7 +21,9 @@ func newTestManager(t *testing.T) *GoProManager {
 		t.Fatal(err)
 	}
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
-	return &GoProManager{db: st, log: log}
+	m := &GoProManager{db: st, log: log}
+	m.syncCoordinator = syncer.NewCoordinator(context.Background(), st, nil, log, m.notify, nil, nil)
+	return m
 }
 
 func seedCamera(t *testing.T, m *GoProManager, photos, videos int32, remainingKB int64) *model.CameraWithState {
@@ -129,5 +133,30 @@ func TestProcessStatusResultsNoChange(t *testing.T) {
 	}
 	if len(m.db.GetSyncQueue()) != 0 {
 		t.Fatal("sync queue should be empty")
+	}
+}
+
+func TestHasNewMediaAgainstBaseline(t *testing.T) {
+	synced := model.CameraMetadata{
+		NumPhotos: 10, NumVideos: 6, RemainingSpaceKB: 900 * 1024,
+		SyncedNumPhotos: 10, SyncedNumVideos: 5, SyncedSpaceKB: 1000 * 1024,
+	}
+	cases := []struct {
+		name           string
+		photos, videos int32
+		space          int64
+		want           bool
+	}{
+		{"card as synced", 10, 5, 1000 * 1024, false},
+		{"seen before, sync failed", 10, 6, 900 * 1024, true},
+		{"formatted, fewer clips", 0, 2, 5000 * 1024, true},
+		{"formatted, same count", 10, 5, 5000 * 1024, true},
+		{"small space drift", 10, 5, 1000*1024 - 100, false},
+		{"sentinels", -1, -1, -1, false},
+	}
+	for _, tc := range cases {
+		if got := hasNewMedia(synced, tc.photos, tc.videos, tc.space); got != tc.want {
+			t.Errorf("%s: got %v", tc.name, got)
+		}
 	}
 }

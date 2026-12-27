@@ -129,6 +129,7 @@ message SyncQueueEntry {
   repeated SyncFile files = 17;
   int32 step_index = 18;  // 1-based backend step, for failure messages
   int32 step_count = 19;
+  bool preview = 20;  // progress of a preview, not a sync
 }
 
 // One finished sync, kept so the outcome outlives the queue entry.

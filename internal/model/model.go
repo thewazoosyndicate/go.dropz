@@ -273,6 +273,9 @@ type SyncQueueEntry struct {
 	// CatalogOnly refreshes the media catalog and thumbnails without
 	// downloading anything.
 	CatalogOnly bool `json:"catalog_only,omitempty"`
+	// Preview marks a preview's progress shown next to the queue; never
+	// stored, never a sync.
+	Preview bool `json:"-"`
 }
 
 // CameraMediaItem is one file in a camera's cached media catalog,

@@ -19,17 +19,15 @@
 
   let syncEntry = $derived(getSyncEntryForCamera(device.id));
   let inQueue = $derived(!!syncEntry);
-  let queuePosition = $derived(inQueue && !device.isSyncing ? getQueuePosition(device.id) : 0);
-  let activeName = $derived.by(() => {
-    const active = getActiveSyncEntry();
-    return active ? displayName(findDeviceById(active.cameraId)) : '';
-  });
+  let queuePosition = $derived(inQueue ? getQueuePosition(device.id) : 0);
+  let active = $derived(getActiveSyncEntry());
+  let activeName = $derived(active ? displayName(findDeviceById(active.cameraId)) : '');
 
   // One state at a time, most urgent first
   let state = $derived.by(() => {
     if (!device.isReachable) return 'away';
     if (device.isPairing) return 'pairing';
-    if (device.isSyncing && syncEntry) return 'syncing';
+    if (syncEntry?.startedAt) return 'syncing';
     if (inQueue) return 'queued';
     if (device.lastSyncError) return 'failed';
     if (device.newMediaCount > 0) return 'new';
@@ -210,7 +208,7 @@
         <div class="headline"><i class="fas fa-clock" aria-hidden="true"></i> {queuePosition === 1 ? 'Next in line' : `In line, #${queuePosition}`}</div>
         <span class="detail">
           {#if device.newMediaCount > 0}{plural(device.newMediaCount, 'new clip')}. {/if}
-          {#if activeName}Starts after {activeName}.{:else}Starts when the radio is free.{/if}
+          {#if active?.cameraId === device.id}Starts as its preview link closes.{:else if activeName}Starts after {activeName}.{:else}Starts when the radio is free.{/if}
         </span>
       </div>
     {:else if state === 'failed'}
@@ -218,7 +216,7 @@
         <div class="headline">
           <i class="fas fa-triangle-exclamation" aria-hidden="true"></i> {device.lastSyncError}
         </div>
-        <span class="detail">Press Retry now, or wait for the next new clip.</span>
+        <span class="detail">Dropz tries again on its own. Press Retry now to skip the wait.</span>
       </div>
     {:else if state === 'new'}
       <div class="block info">

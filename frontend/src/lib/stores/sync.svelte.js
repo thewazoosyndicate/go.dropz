@@ -4,6 +4,8 @@ import { getAllDevices, displayName } from './devices.svelte.js';
 import { formatBytes, plural } from '../format.js';
 
 let syncQueue = $state([]);
+// Running previews: same shape as queue entries, but never a sync
+let previews = $state([]);
 // Finished sessions, newest first; loaded on start and after every
 // queue shrink (a sync just ended)
 let history = $state([]);
@@ -11,15 +13,19 @@ let historyLoaded = $state(false);
 let announced = new Set();
 
 export function getSyncQueue() { return syncQueue; }
+export function getPreviewEntry(cameraId) { return previews.find(e => e.cameraId === cameraId); }
 export function getSyncHistory() { return history; }
 export function isHistoryLoaded() { return historyLoaded; }
 
 // Returns true when an entry left the queue, so the caller can reload
 // history; the outcome toast comes from the session, not the label.
 export function setSyncQueue(entries) {
-  const shrunk = syncQueue.some(old => !entries.some(e => e.cameraId === old.cameraId));
-  syncQueue.length = 0;
-  entries.forEach(e => syncQueue.push(e));
+  const syncs = entries.filter(e => !e.preview);
+  // A follow-up request replaces the finished entry between two updates
+  const shrunk = syncQueue.some(old => !syncs.some(e =>
+    e.cameraId === old.cameraId && (!old.startedAt || +e.startedAt === +old.startedAt)));
+  syncQueue = syncs;
+  previews = entries.filter(e => e.preview);
   return shrunk;
 }
 
@@ -38,16 +44,17 @@ export function getSyncEntryForCamera(cameraId) {
   return syncQueue.find(e => e.cameraId === cameraId);
 }
 
-// The radio is a single slot: at most one entry is actually running.
+// The radio is a single slot: at most one sync runs, or one preview session.
+// A preview session also marks its camera as syncing.
 export function getActiveSyncEntry() {
   const devices = Object.values(getAllDevices());
-  return syncQueue.find(e => devices.find(d => d.id === e.cameraId)?.isSyncing) || null;
+  return syncQueue.find(e => e.startedAt) ||
+    previews.find(e => devices.find(d => d.id === e.cameraId)?.isSyncing) || null;
 }
 
 // 1-based position among entries still waiting; 0 when running or absent
 export function getQueuePosition(cameraId) {
-  const devices = Object.values(getAllDevices());
-  const waiting = syncQueue.filter(e => !devices.find(d => d.id === e.cameraId)?.isSyncing);
+  const waiting = syncQueue.filter(e => !e.startedAt);
   return waiting.findIndex(e => e.cameraId === cameraId) + 1;
 }
 

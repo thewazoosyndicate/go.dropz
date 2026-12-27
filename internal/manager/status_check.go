@@ -5,12 +5,19 @@ import (
 	"time"
 
 	"github.com/dropz/dropz/internal/ble"
-	"github.com/dropz/dropz/internal/manager/syncer"
 	"github.com/dropz/dropz/internal/model"
 )
 
 // statusReadyTimeout bounds the wait for real media counts after wake.
 const statusReadyTimeout = 8 * time.Second
+
+// notReadyMessage is the only camera error a status check sets, so the next
+// good one may clear it without hiding a failed sync.
+const notReadyMessage = "Camera not ready, will retry"
+
+// spaceChangeKB is the free-space change that counts as media when the
+// file counts do not move.
+const spaceChangeKB = 10 * 1024
 
 // enqueueStatusChecks queues BLE status checks for all eligible managed cameras.
 // The statusCheckWorker drains the queue; a full channel drops the request,
@@ -61,7 +68,6 @@ func (m *GoProManager) checkSingleCameraStatusByID(cameraID string) {
 	}
 
 	bleAddress := cs.Camera.BLEAddress
-	var syncQueued bool
 
 	// Another session (settings, pairing, sync) owns the camera: skip;
 	// the next tick re-checks.
@@ -78,8 +84,10 @@ func (m *GoProManager) checkSingleCameraStatusByID(cameraID string) {
 			// grew the camera's bond store, which is what caused the
 			// rejections in the first place. Retry on the next tick.
 			m.log.Warn("Camera refused stored bond, will retry", cs.LogAttrs()...)
-			_ = m.db.SetLastSyncErrorByID(cs.Camera.ID, "Camera not ready, will retry")
-			m.notify()
+			if cs.Status.LastSyncError == "" {
+				_ = m.db.SetLastSyncErrorByID(cs.Camera.ID, notReadyMessage)
+				m.notify()
+			}
 			return
 		}
 		m.log.Debug("Status check connect failed", append(cs.LogAttrs(), "err", err)...)
@@ -104,7 +112,11 @@ func (m *GoProManager) checkSingleCameraStatusByID(cameraID string) {
 		return
 	}
 
-	syncQueued = m.processStatusResults(cs, statuses)
+	if cs.Status.LastSyncError == notReadyMessage {
+		_ = m.db.SetLastSyncErrorByID(cameraID, "")
+	}
+
+	syncQueued := m.processStatusResults(cs, statuses)
 
 	// A sync already waiting in the queue must find the camera awake:
 	// Sleep here and the sync's connect races the camera's shutdown
@@ -149,19 +161,30 @@ func (m *GoProManager) checkSingleCameraStatusByID(cameraID string) {
 	// Trigger sync AFTER BLE disconnect so the sync goroutine
 	// sees the device as disconnected and does a full Connect.
 	if syncQueued {
-		select {
-		case m.immediateSyncTrigger <- struct{}{}:
-		default:
-		}
+		m.syncCoordinator.Wake()
 	}
 }
 
-// processStatusResults compares old vs new counts and queues sync if new media detected.
-func (m *GoProManager) processStatusResults(cs *model.CameraWithState, statuses map[byte][]byte) bool {
-	oldPhotos := cs.Metadata.NumPhotos
-	oldVideos := cs.Metadata.NumVideos
-	oldRemainingKB := cs.Metadata.RemainingSpaceKB
+// hasNewMedia compares the card with the last completed sync. Any change
+// counts: a format followed by a shorter shoot leaves fewer files, all new.
+// Comparing with the last status check instead lost the new media whenever
+// the sync it triggered failed. Before a first sync there is only the last
+// check to compare with; -1 means the camera did not report the value.
+func hasNewMedia(md model.CameraMetadata, photos, videos int32, spaceKB int64) bool {
+	if md.SyncedSpaceKB > 0 {
+		spaceDelta := spaceKB - md.SyncedSpaceKB
+		return (photos >= 0 && photos != md.SyncedNumPhotos) ||
+			(videos >= 0 && videos != md.SyncedNumVideos) ||
+			(spaceKB > 0 && max(spaceDelta, -spaceDelta) > spaceChangeKB)
+	}
+	return (md.NumPhotos > 0 && photos > md.NumPhotos) ||
+		(md.NumVideos > 0 && videos > md.NumVideos) ||
+		(md.RemainingSpaceKB > 0 && spaceKB > 0 && md.RemainingSpaceKB-spaceKB > spaceChangeKB)
+}
 
+// processStatusResults stores the camera's reported state and queues a sync
+// when the card holds new media.
+func (m *GoProManager) processStatusResults(cs *model.CameraWithState, statuses map[byte][]byte) bool {
 	// A response can omit any status ID; a missing one must not overwrite
 	// the stored value with zero, or new-media detection (which requires a
 	// nonzero old count) is silently disabled from then on.
@@ -210,26 +233,12 @@ func (m *GoProManager) processStatusResults(cs *model.CameraWithState, statuses 
 	m.log.Debug("Status check result", append(cs.LogAttrs(),
 		"battery", newBattery, "photos", newPhotos, "videos", newVideos, "sd", newSDStatus, "remaining_kb", newRemainingKB)...)
 
-	// Detect new media via count increase OR SD card space decrease (>10MB).
-	// Space decrease catches quick-capture footage where counts aren't updated.
-	countIncreased := (oldPhotos > 0 && newPhotos > oldPhotos) || (oldVideos > 0 && newVideos > oldVideos)
-	spaceDecreased := oldRemainingKB > 0 && newRemainingKB > 0 && (oldRemainingKB-newRemainingKB) > 10*1024
-	hasNewMedia := countIncreased || spaceDecreased
-	if !hasNewMedia {
+	if !hasNewMedia(cs.Metadata, newPhotos, newVideos, newRemainingKB) || !m.syncCoordinator.RequestAutoSync(cs.Camera.ID) {
 		m.notify()
 		return false
 	}
 
-	m.log.Info("New media detected, queuing sync", append(cs.LogAttrs(),
-		"photos_old", oldPhotos, "photos_new", newPhotos, "videos_old", oldVideos, "videos_new", newVideos)...)
-
-	_ = m.db.AddSyncQueueEntry(&model.SyncQueueEntry{
-		CameraID:         cs.Camera.ID,
-		QueuedAt:         time.Now(),
-		Priority:         syncer.SyncPriorityAuto,
-		CurrentOperation: "Waiting to start",
-	})
+	m.log.Info("New media detected, sync queued", append(cs.LogAttrs(), "photos", newPhotos, "videos", newVideos)...)
 	m.notify()
-
 	return true
 }

@@ -76,6 +76,7 @@ export function processSyncQueueEntry(entry) {
       files: entry.getFilesList().map(processSyncFile),
       stepIndex: entry.getStepIndex(),
       stepCount: entry.getStepCount(),
+      preview: entry.getPreview(),
     };
   } catch (error) {
     console.error('Error processing sync queue entry:', error);

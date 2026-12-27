@@ -21,14 +21,14 @@
 
   let active = $derived(getActiveSyncEntry());
   let activeDevice = $derived(active ? findDeviceById(active.cameraId) : null);
-  let waitingCount = $derived(getSyncQueue().length - (active ? 1 : 0));
+  let waitingCount = $derived(getSyncQueue().filter(e => !e.startedAt).length);
 
   // The radio is a single slot; the pill says who holds it and how far along.
   let activity = $derived.by(() => {
     if (!active) return null;
     const name = displayName(activeDevice);
     const op = active.currentOperation || '';
-    if (op.includes('preview') || op.startsWith('Preview') || op.startsWith('Fetching') || op.startsWith('Converting')) {
+    if (active.preview) {
       return { kind: 'preview', name, detail: 'camera link open', fraction: 0 };
     }
     if (active.fileCount > 0) {

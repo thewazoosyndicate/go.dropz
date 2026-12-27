@@ -8,12 +8,13 @@
    - [x] A connect that lands as the watchdog fires is never leaked
    - [ ] Bench: quit mid-sync on Linux and macOS
 2. Sync integrity
-   - [ ] Never overwrite a local clip when the camera reuses a file name
-   - [ ] Never resume a partial that belongs to another clip
-   - [ ] Failed downloads fail the sync
-   - [ ] Detect new media against the last completed sync, retry with backoff
-   - [ ] A preview never drops a queued sync
-   - [ ] Stall timeout instead of a wall-clock limit on downloads
+   - [x] Never overwrite a local clip when the camera reuses a file name
+   - [x] Never resume a partial that belongs to another clip
+   - [x] Failed downloads fail the sync
+   - [x] Detect new media against the last completed sync, retry with backoff
+   - [x] A preview never drops a queued sync
+   - [x] Stall timeout instead of a wall-clock limit on downloads
+   - [ ] Bench: full sync, selection during a sync, preview during a queued sync, WiFi cut mid-download
 3. Hardening
    - [ ] Re-pairing keeps serial, model and firmware
    - [ ] "Set time" setting is honoured
@@ -25,9 +26,6 @@
 
 ## Sync follow-ups
 
-- Auto-retry after a failed sync: today nothing re-queues until new clips appear
-  or the user presses Retry. A bounded retry (once the camera is idle and in
-  range, with backoff) would make the card copy "retries on its own" true.
 - Nearby panel could collapse to a rail once at least one camera is managed.
 - Groups: drag a card between sections; library source chips per group;
   LoadGroup rpc is unused by the UI and can go once nothing else calls it.

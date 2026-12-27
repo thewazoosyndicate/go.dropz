@@ -288,11 +288,11 @@ func (c *Coordinator) performPreviewSession(task *SyncTask, s *previewSession) {
 	// Phases are left unset: a preview session is not a sync and never
 	// shows the stepper.
 	steps := []syncStep{
+		{label: "Checking the library folder", percent: 10, run: c.stepPrepareFolders},
 		{label: "Connecting via BLE", percent: 20, run: c.stepConnectBLE},
 		{label: "Waiting for camera WiFi AP", percent: 30, run: c.stepWaitAP},
 		{label: "Connecting to WiFi", percent: 40, run: c.stepConnectWiFi},
 		{label: "Waiting for GoPro API", percent: 50, run: c.stepAwaitAPI},
-		{label: "Preparing download", percent: 60, run: c.stepPrepareFolders},
 	}
 	for _, step := range steps {
 		c.updateProgress(task, step.label, step.percent)
@@ -318,6 +318,10 @@ func (c *Coordinator) performPreviewSession(task *SyncTask, s *previewSession) {
 			c.fetchPreview(run, previewDir, cameraPath)
 			idle = time.Now()
 		case <-time.After(poll):
+			if run.missedKeepAlives.Load() >= 3 {
+				c.log.Info("Preview session lost its camera", "camera", task.CameraName)
+				return
+			}
 			armed := c.previewArmed(task.CameraID)
 			if !armed && time.Since(idle) > c.previewIdle {
 				c.log.Info("Preview session idle, closing", "camera", task.CameraName)

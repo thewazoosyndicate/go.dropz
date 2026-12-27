@@ -154,6 +154,8 @@ func (m *GoProManager) ResetSetting(settingName string) (model.Config, error) {
 	defaults := model.DefaultConfig()
 
 	if settingName == "all" {
+		// The library stays where the clips are
+		defaults.DestinationFolder = config.DestinationFolder
 		config = defaults
 		m.applyLogLevel(config.LogLevel)
 	} else {

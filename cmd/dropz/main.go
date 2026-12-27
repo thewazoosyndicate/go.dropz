@@ -162,6 +162,8 @@ func main() {
 	}
 
 	dropzServer.Serve(grpcListener)
+	// Electron waits for this line; a log line would depend on the log level
+	fmt.Println("DROPZ_READY")
 
 	// Wait for interrupt signal
 	sigChan := make(chan os.Signal, 1)

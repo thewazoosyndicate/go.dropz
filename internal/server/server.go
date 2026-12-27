@@ -34,7 +34,7 @@ type Manager interface {
 	CancelSync(cameraID string) error
 	GetSyncHistory(limit int, cameraID string) []*model.SyncSession
 	SetCameraAlias(cameraID, alias string) (*model.CameraWithState, error)
-	GetVideosByCamera(cameraID string, startDate, endDate time.Time, limit, offset int) ([]*model.VideoFile, int)
+	GetVideosByCamera(cameraID string, startDate, endDate time.Time, limit, offset int) ([]*model.VideoFile, int, error)
 	// Groups
 	CreateGroup(name string, cameraIDs []string) (*model.Group, error)
 	UpdateGroup(groupID, name string, cameraIDs []string) (*model.Group, error)
@@ -47,6 +47,7 @@ type Manager interface {
 	PreviewMedia(cameraID, cameraPath string) error
 	PreviewVideo(videoPath string) (string, error)
 	SetPreviewSession(cameraID string, enabled bool) error
+	DisarmPreviews()
 	// Trim
 	VideoKeyframes(videoPath string) ([]int64, int64, error)
 	TrimVideo(videoPath string, startMs, endMs int64) (*model.TrimResult, error)
@@ -67,6 +68,8 @@ type Manager interface {
 const (
 	drainTimeout   = 5 * time.Second
 	updateCoalesce = 250 * time.Millisecond
+	// Longer than a client takes to reconnect its streams
+	uiGoneAfter = 15 * time.Second
 )
 
 // rpcError maps domain errors to gRPC status codes.
@@ -272,7 +275,11 @@ func (s *DropzServer) watchStream(stream grpc.ServerStream, kind string, send fu
 	defer func() {
 		s.watchersMu.Lock()
 		delete(s.watchers, updates)
+		last := len(s.watchers) == 0
 		s.watchersMu.Unlock()
+		if last {
+			time.AfterFunc(uiGoneAfter, s.releasePreviews)
+		}
 	}()
 
 	heartbeat := time.NewTicker(s.heartbeatInterval)
@@ -293,6 +300,17 @@ func (s *DropzServer) watchStream(stream grpc.ServerStream, kind string, send fu
 	// The usual way to learn that a client closed its stream
 	s.log.Debug("Watch stream ended", "kind", kind, "err", err)
 	return nil
+}
+
+// releasePreviews closes the camera links nobody looks at any more: on macOS
+// the app outlives its window, and the computer would stay on the camera's WiFi.
+func (s *DropzServer) releasePreviews() {
+	s.watchersMu.Lock()
+	gone := len(s.watchers) == 0
+	s.watchersMu.Unlock()
+	if gone && s.ctx.Err() == nil {
+		s.manager.DisarmPreviews()
+	}
 }
 
 // GetDiscoveredCameras implements the GetDiscoveredCameras RPC method
@@ -577,7 +595,10 @@ func (s *DropzServer) GetVideos(ctx context.Context, req *protocol.GetVideosRequ
 		endDate = req.EndDate.AsTime()
 	}
 
-	videos, totalCount := s.manager.GetVideosByCamera(req.CameraId, startDate, endDate, int(req.Limit), int(req.Offset))
+	videos, totalCount, err := s.manager.GetVideosByCamera(req.CameraId, startDate, endDate, int(req.Limit), int(req.Offset))
+	if err != nil {
+		return nil, status.Error(codes.FailedPrecondition, err.Error())
+	}
 	protoVideos := make([]*protocol.VideoFile, len(videos))
 	for i, video := range videos {
 		protoVideos[i] = toProtoVideoFile(video)

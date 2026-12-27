@@ -59,7 +59,7 @@ func TestPairedOnlyWithCredentials(t *testing.T) {
 	}
 
 	cs, err = pair(t, func(*store.Store) error { return nil })
-	if err != nil || cs.Status.IsPaired {
+	if !errors.Is(err, errNoCredentials) || cs.Status.IsPaired {
 		t.Errorf("without credentials: paired = %v, err = %v", cs.Status.IsPaired, err)
 	}
 }

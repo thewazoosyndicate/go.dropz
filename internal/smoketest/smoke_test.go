@@ -81,9 +81,15 @@ func TestBinarySmoke(t *testing.T) {
 		"--video-dir", filepath.Join(dir, "videos"),
 		"--log-dir", filepath.Join(dir, "logs"),
 		"--log-format", "json",
+		// The ready line must not depend on it
+		"--log-level", "error",
 		"--server-addr", addr,
 	)
 	stderr, err := cmd.StderrPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -103,25 +109,27 @@ func TestBinarySmoke(t *testing.T) {
 	go func() {
 		defer close(scanDone)
 		scanner := bufio.NewScanner(stderr)
-		readySeen := false
 		for scanner.Scan() {
 			line := scanner.Text()
 			select {
 			case lines <- line:
 			default:
 			}
-			var entry struct {
-				Msg string `json:"msg"`
-			}
-			if err := json.Unmarshal([]byte(line), &entry); err != nil {
+			if !json.Valid([]byte(line)) {
 				mu.Lock()
 				badLines = append(badLines, line)
 				mu.Unlock()
 				continue
 			}
-			if entry.Msg == "gRPC server started" && !readySeen {
-				readySeen = true
+		}
+	}()
+
+	go func() {
+		scanner := bufio.NewScanner(stdout)
+		for scanner.Scan() {
+			if scanner.Text() == "DROPZ_READY" {
 				close(ready)
+				return
 			}
 		}
 	}()

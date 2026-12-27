@@ -196,14 +196,14 @@ func (c *Coordinator) RequestMediaDownload(cameraID string, fileNames []string) 
 	return entry, nil
 }
 
-// RequestAutoSync queues a sync for new media; false when an earlier failure
-// is still backing off, in which case the pending retry covers it. The caller
-// wakes the queue once it has let go of the camera.
+// RequestAutoSync queues a sync for new media; false when automatic sync is
+// off for the camera, or an earlier failure is still backing off, in which case
+// the pending retry covers it. The caller wakes the queue once it has let go of the camera.
 func (c *Coordinator) RequestAutoSync(cameraID string) bool {
 	c.mutex.RLock()
 	_, backingOff := c.retries[cameraID]
 	c.mutex.RUnlock()
-	if backingOff {
+	if backingOff || !c.autoSyncAllowed(cameraID) {
 		return false
 	}
 	_, err := c.enqueue(&model.SyncQueueEntry{CameraID: cameraID, Priority: SyncPriorityAuto})
@@ -405,6 +405,9 @@ func (c *Coordinator) releaseTask(task *SyncTask) {
 	_ = c.db.UpdateCameraSyncingStatusByID(task.CameraID, false)
 	if task.preview != nil {
 		return // previews own no queue entry
+	}
+	if c.ctx.Err() != nil {
+		return // cut short by quitting: the entry starts over at the next launch
 	}
 	_ = c.db.RemoveSyncQueueEntry(task.CameraID)
 	if waiting := c.followUps[task.CameraID]; len(waiting) > 0 {

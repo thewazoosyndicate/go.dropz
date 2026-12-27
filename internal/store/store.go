@@ -155,9 +155,14 @@ func (db *Store) loadFromFile(path string) error {
 		return fmt.Errorf("failed to unmarshal store: %w", err)
 	}
 
-	// Migration: existing DBs won't have check_on_return set (zero value = false).
-	// Default to true for users who had periodic checks enabled.
-	if db.config.StatusCheckIntervalSeconds > 0 && !db.config.CheckOnReturn {
+	// Files from before the setting existed; an explicit false is a choice
+	var file struct {
+		Config struct {
+			CheckOnReturn *bool `json:"check_on_return"`
+		} `json:"config"`
+	}
+	_ = json.Unmarshal(data, &file)
+	if db.config.StatusCheckIntervalSeconds > 0 && file.Config.CheckOnReturn == nil {
 		db.config.CheckOnReturn = true
 		db.log.Info("Store migration applied", "migration", "check_on_return")
 	}

@@ -357,7 +357,7 @@ func (m *GoProManager) ForgetCamera(cameraID string) error {
 		cs.Status.IsManaged = false
 		cs.Status.IsPaired = false
 		cs.Status.LastSyncError = ""
-		cs.Camera.WiFiSSID = ""
+		// The SSID stays: it names the camera's library folder
 		cs.Camera.WiFiPassword = ""
 	})
 
@@ -471,6 +471,6 @@ func (m *GoProManager) SetCameraAlias(cameraID, alias string) (*model.CameraWith
 
 // GetVideosByCamera scans the download library; the syncer package owns the
 // on-disk layout, so the scan lives there.
-func (m *GoProManager) GetVideosByCamera(cameraID string, startDate, endDate time.Time, limit, offset int) ([]*model.VideoFile, int) {
+func (m *GoProManager) GetVideosByCamera(cameraID string, startDate, endDate time.Time, limit, offset int) ([]*model.VideoFile, int, error) {
 	return m.syncCoordinator.GetVideosByCamera(cameraID, startDate, endDate, limit, offset)
 }

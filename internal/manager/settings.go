@@ -3,6 +3,7 @@ package manager
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -259,14 +260,20 @@ func (m *GoProManager) ApplyGroupSettings(groupID string, changes map[int32]int6
 	if !ok {
 		return nil, fmt.Errorf("%w: %s", model.ErrGroupNotFound, groupID)
 	}
-	if len(group.CameraIDs) == 0 {
+	// An unmanaged camera keeps its place in the group, but the user cannot
+	// see it there
+	members := slices.DeleteFunc(slices.Clone(group.CameraIDs), func(id string) bool {
+		cs, ok := m.db.GetCameraByID(id)
+		return !ok || !cs.InManagedPool()
+	})
+	if len(members) == 0 {
 		return nil, fmt.Errorf("group %s has no cameras", group.Name)
 	}
 
-	results := make([]model.GroupSettingsResult, len(group.CameraIDs))
+	results := make([]model.GroupSettingsResult, len(members))
 	slots := make(chan struct{}, groupParallel)
 	var wg sync.WaitGroup
-	for i, cameraID := range group.CameraIDs {
+	for i, cameraID := range members {
 		r := &results[i]
 		r.CameraID = cameraID
 		// Waiting for a camera known to be away would hold up the others

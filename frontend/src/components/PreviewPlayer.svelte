@@ -289,7 +289,7 @@
       case 't': case 'T': toggleTrim(); break;
       case 'm': case 'M': muted = !muted; break;
       case 'f': case 'F': toggleFullscreen(); break;
-      case 'Enter': if (trimming && !saving) save(); break;
+      case 'Enter': if (trimming && !saving && !saved) save(); break;
     }
   }
 

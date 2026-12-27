@@ -31,7 +31,7 @@ func seedCamera(t *testing.T, m *GoProManager, photos, videos int32, remainingKB
 	err := m.db.AddOrUpdateDiscoveredCamera(&model.DiscoveredCamera{
 		CameraState: &model.CameraWithState{
 			Camera: model.Camera{ID: "cam1", Name: "GoPro Test", BLEAddress: "AA:BB"},
-			Status: model.CameraStatus{LastSeen: time.Now(), IsReachable: true, IsPaired: true, IsManaged: true},
+			Status: model.CameraStatus{LastSeen: time.Now(), IsReachable: true, IsPaired: true, IsManaged: true, LastSynced: time.Now()},
 			Metadata: model.CameraMetadata{
 				NumPhotos: photos, NumVideos: videos, RemainingSpaceKB: remainingKB,
 			},
@@ -74,7 +74,7 @@ func TestProcessStatusResultsQueuesSyncOnNewMedia(t *testing.T) {
 	queued := m.processStatusResults(cs, map[byte][]byte{
 		ble.StatusNumTotalPhotos: be32(10), // unchanged
 		ble.StatusNumTotalVideos: be32(6),  // one new video
-	})
+	}, true)
 	if !queued {
 		t.Fatal("expected sync to be queued on video count increase")
 	}
@@ -92,7 +92,7 @@ func TestProcessStatusResultsIgnoresSentinelCounts(t *testing.T) {
 		ble.StatusNumTotalPhotos: be32(0xFFFFFFFF),
 		ble.StatusNumTotalVideos: be32(0xFFFFFFFF),
 		ble.StatusSDCardStatus:   {255},
-	})
+	}, true)
 	if queued {
 		t.Fatal("sentinel values must not queue a sync")
 	}
@@ -113,7 +113,7 @@ func TestProcessStatusResultsDetectsSpaceDecrease(t *testing.T) {
 	// Counts stay zero but 20MB of space vanished (quick capture footage)
 	queued := m.processStatusResults(cs, map[byte][]byte{
 		ble.StatusSDCardRemainingKB: be32(1000*1024 - 20*1024),
-	})
+	}, true)
 	if !queued {
 		t.Fatal("expected sync on >10MB space decrease")
 	}
@@ -127,7 +127,7 @@ func TestProcessStatusResultsNoChange(t *testing.T) {
 		ble.StatusNumTotalPhotos:    be32(10),
 		ble.StatusNumTotalVideos:    be32(5),
 		ble.StatusSDCardRemainingKB: be32(1000 * 1024),
-	})
+	}, true)
 	if queued {
 		t.Fatal("no new media, nothing should be queued")
 	}
@@ -155,8 +155,26 @@ func TestHasNewMediaAgainstBaseline(t *testing.T) {
 		{"sentinels", -1, -1, -1, false},
 	}
 	for _, tc := range cases {
-		if got := hasNewMedia(synced, tc.photos, tc.videos, tc.space); got != tc.want {
+		if got := hasNewMedia(synced, true, tc.photos, tc.videos, tc.space); got != tc.want {
 			t.Errorf("%s: got %v", tc.name, got)
 		}
+	}
+}
+
+func TestFirstSyncTakesWhatIsOnTheCard(t *testing.T) {
+	if !hasNewMedia(model.CameraMetadata{NumVideos: 200}, false, 0, 200, 1000) {
+		t.Error("a full card on a never synced camera must read as new")
+	}
+	if hasNewMedia(model.CameraMetadata{}, false, -1, 0, 1000) {
+		t.Error("an empty card holds nothing new")
+	}
+}
+
+func TestNoSyncQueuedWhileRecording(t *testing.T) {
+	m := newTestManager(t)
+	cs := seedCamera(t, m, 10, 5, 1000*1024)
+	statuses := map[byte][]byte{ble.StatusNumTotalVideos: be32(6)}
+	if m.processStatusResults(cs, statuses, false) || len(m.db.GetSyncQueue()) != 0 {
+		t.Error("sync queued for a camera in use")
 	}
 }

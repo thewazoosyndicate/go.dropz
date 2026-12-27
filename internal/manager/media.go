@@ -46,6 +46,15 @@ func (m *GoProManager) PreviewMedia(cameraID, cameraPath string) error {
 	return m.syncCoordinator.RequestPreview(cameraID, cameraPath)
 }
 
+// DisarmPreviews ends every standing preview session.
+func (m *GoProManager) DisarmPreviews() {
+	for _, cs := range m.db.GetAllCameras() {
+		if cs.Status.PreviewEnabled {
+			_ = m.syncCoordinator.SetPreviewSession(cs.Camera.ID, false)
+		}
+	}
+}
+
 // SetPreviewSession arms or disarms a camera's standing preview session.
 func (m *GoProManager) SetPreviewSession(cameraID string, enabled bool) error {
 	return m.syncCoordinator.SetPreviewSession(cameraID, enabled)

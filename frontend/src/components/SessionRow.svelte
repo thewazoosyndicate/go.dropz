@@ -76,7 +76,8 @@
     <span class="action">
       {#if session.filesDownloaded > 0}
         <button class="link" onclick={showInLibrary}>Show in Library</button>
-      {:else if canRetry}
+      {/if}
+      {#if canRetry}
         <button class="link" onclick={retry}>Retry now</button>
       {/if}
     </span>
@@ -88,7 +89,7 @@
         <PhaseStepper phase="" phases={session.phases} {failedPhase} />
       {/if}
       {#if session.outcome === 'failed' && session.error}
-        <p class="explain">{session.error}. Press Retry now, or the next sync runs when new clips appear on the camera.</p>
+        <p class="explain">{session.error}.{canRetry ? ' Press Retry now to try again.' : ''}</p>
       {/if}
       {#if hasFiles}
         <div class="files">

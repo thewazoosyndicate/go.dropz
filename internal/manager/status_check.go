@@ -34,7 +34,7 @@ func (m *GoProManager) enqueueStatusChecks() {
 		if !cs.Status.IsReachable || cs.Status.IsSyncing || cs.Status.IsPairing {
 			continue
 		}
-		// A paused rig is left asleep: no wake-ups, no battery spent
+		// A paused group is left asleep: no wake-ups, no battery spent
 		if m.db.IsCameraSyncPaused(cs.Camera.ID) {
 			continue
 		}
@@ -110,7 +110,10 @@ func (m *GoProManager) checkSingleCameraStatusByID(cameraID string) {
 		_ = m.db.SetLastSyncErrorByID(cameraID, "")
 	}
 
-	syncQueued := m.processStatusResults(cs, statuses)
+	// A sync would only wait for the recording to end, and hold the radio
+	// from the other cameras meanwhile. The next check asks again.
+	inUse := ble.InUse(statuses)
+	syncQueued := m.processStatusResults(cs, statuses, !inUse)
 
 	// A sync already waiting in the queue must find the camera awake:
 	// Sleep here and the sync's connect races the camera's shutdown
@@ -124,7 +127,7 @@ func (m *GoProManager) checkSingleCameraStatusByID(cameraID string) {
 	}
 
 	// A busy or recording camera must not be put to sleep.
-	if ble.InUse(statuses) {
+	if inUse {
 		// Fires on every poll while recording, hence Debug
 		m.log.Debug("Camera busy or recording, leaving it awake", cs.LogAttrs()...)
 		_ = m.ble.DisconnectQuietly(bleAddress)
@@ -156,9 +159,13 @@ func (m *GoProManager) checkSingleCameraStatusByID(cameraID string) {
 // hasNewMedia compares the card with the last completed sync. Any change
 // counts: a format followed by a shorter shoot leaves fewer files, all new.
 // Comparing with the last status check instead lost the new media whenever
-// the sync it triggered failed. Before a first sync there is only the last
-// check to compare with; -1 means the camera did not report the value.
-func hasNewMedia(md model.CameraMetadata, photos, videos int32, spaceKB int64) bool {
+// the sync it triggered failed. A sync that could not read the card leaves
+// only the last check to compare with; -1 means the camera did not report the
+// value.
+func hasNewMedia(md model.CameraMetadata, everSynced bool, photos, videos int32, spaceKB int64) bool {
+	if !everSynced {
+		return photos > 0 || videos > 0
+	}
 	if md.SyncedSpaceKB > 0 {
 		spaceDelta := spaceKB - md.SyncedSpaceKB
 		return (photos >= 0 && photos != md.SyncedNumPhotos) ||
@@ -171,8 +178,8 @@ func hasNewMedia(md model.CameraMetadata, photos, videos int32, spaceKB int64) b
 }
 
 // processStatusResults stores the camera's reported state and queues a sync
-// when the card holds new media.
-func (m *GoProManager) processStatusResults(cs *model.CameraWithState, statuses map[byte][]byte) bool {
+// when the card holds new media and maySync allows it.
+func (m *GoProManager) processStatusResults(cs *model.CameraWithState, statuses map[byte][]byte, maySync bool) bool {
 	// A response can omit any status ID; a missing one must not overwrite
 	// the stored value with zero, or new-media detection (which requires a
 	// nonzero old count) is silently disabled from then on.
@@ -221,7 +228,8 @@ func (m *GoProManager) processStatusResults(cs *model.CameraWithState, statuses 
 	m.log.Debug("Status check result", append(cs.LogAttrs(),
 		"battery", newBattery, "photos", newPhotos, "videos", newVideos, "sd", newSDStatus, "remaining_kb", newRemainingKB)...)
 
-	if !hasNewMedia(cs.Metadata, newPhotos, newVideos, newRemainingKB) || !m.syncCoordinator.RequestAutoSync(cs.Camera.ID) {
+	everSynced := !cs.Status.LastSynced.IsZero()
+	if !maySync || !hasNewMedia(cs.Metadata, everSynced, newPhotos, newVideos, newRemainingKB) || !m.syncCoordinator.RequestAutoSync(cs.Camera.ID) {
 		m.notify()
 		return false
 	}

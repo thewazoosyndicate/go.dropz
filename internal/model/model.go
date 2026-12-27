@@ -116,10 +116,10 @@ func (c *CameraWithState) LogAttrs() []any {
 }
 
 // NewMediaCount is how many files the card holds beyond the last completed
-// sync's baseline: the "new on camera" signal. 0 when unknown or clean.
+// sync's baseline, all of them before a first sync. 0 when unknown or clean.
 func (c *CameraWithState) NewMediaCount() int32 {
 	md := c.Metadata
-	if md.SyncedSpaceKB <= 0 {
+	if md.SyncedSpaceKB <= 0 && !c.Status.LastSynced.IsZero() {
 		return 0
 	}
 	n := (md.NumPhotos - md.SyncedNumPhotos) + (md.NumVideos - md.SyncedNumVideos)

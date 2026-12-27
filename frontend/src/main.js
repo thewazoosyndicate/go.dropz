@@ -32,6 +32,8 @@ let mainWindow;
 let goBinary;
 let isQuitting = false;
 let grpcReady = false;
+// Kept for a window that opens or reloads after the backend gave up
+let backendError = '';
 // Every child ever spawned, not just the latest: a restart overwrote
 // goBinary, so before-quit killed the doomed child and orphaned the healthy
 // one, which then held the port against every future launch.
@@ -57,9 +59,15 @@ function sendToWindow(channel, payload) {
   }
 }
 
+function reportBackendError(message) {
+  backendError = message;
+  sendToWindow('go-binary-error', message);
+}
+
 function checkGrpcReady(entry) {
-  if (!grpcReady && entry.msg === 'gRPC server started') {
+  if (!grpcReady && entry.msg === 'DROPZ_READY') {
     grpcReady = true;
+    backendError = '';
     log.info('gRPC server ready, notifying renderer');
     sendToWindow('go-binary-status', { running: true });
   }
@@ -123,7 +131,7 @@ function startGoBinary() {
     const startedAt = Date.now();
     log.info(`Go binary process started with PID: ${childProcess.pid}`);
 
-    // By line, not by chunk: a cut "gRPC server started" left the window empty
+    // By line, not by chunk: a cut DROPZ_READY left the window empty
     for (const output of [childProcess.stdout, childProcess.stderr]) {
       readline.createInterface({ input: output }).on('line', (line) => {
         if (!line.trim()) return;
@@ -149,8 +157,7 @@ function startGoBinary() {
 
       if (code === EXIT_ADDR_IN_USE) {
         log.error('Backend address already in use; not restarting');
-        sendToWindow('go-binary-error',
-          'Another Dropz backend already owns 127.0.0.1:50051. Quit it and relaunch.');
+        reportBackendError('Another Dropz is running, quit it and relaunch');
         return;
       }
 
@@ -161,8 +168,7 @@ function startGoBinary() {
       restartAttempts++;
       if (restartAttempts > MAX_RESTART_ATTEMPTS) {
         log.error(`Go binary crashed ${restartAttempts} times, giving up`);
-        sendToWindow('go-binary-error',
-          `Backend crashed ${restartAttempts} times in a row. See ~/.dropz/logs/dropz.log.`);
+        reportBackendError('Backend keeps crashing, see ~/.dropz/logs/dropz.log');
         return;
       }
 
@@ -182,7 +188,7 @@ function startGoBinary() {
     
     childProcess.on('error', (err) => {
       log.error(`Failed to start Go binary: ${err.message}`);
-      sendToWindow('go-binary-error', err.message);
+      reportBackendError(err.message);
     });
     
     return childProcess;
@@ -232,6 +238,8 @@ function createWindow() {
   mainWindow.webContents.on('did-finish-load', () => {
     if (grpcReady) {
       sendToWindow('go-binary-status', { running: true });
+    } else if (backendError) {
+      sendToWindow('go-binary-error', backendError);
     }
   });
 

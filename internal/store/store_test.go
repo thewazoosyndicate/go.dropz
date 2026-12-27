@@ -378,3 +378,23 @@ func TestRekeyKeepsWhatTheDuplicateLearned(t *testing.T) {
 		t.Errorf("merged = %+v", cs)
 	}
 }
+
+func TestCheckOnReturnStaysOff(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "dropz.db")
+	st, err := New(path, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := st.GetConfig()
+	cfg.CheckOnReturn = false
+	if err := st.UpdateConfig(cfg); err != nil {
+		t.Fatal(err)
+	}
+	again, err := New(path, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again.GetConfig().CheckOnReturn {
+		t.Error("the setting turned itself back on")
+	}
+}

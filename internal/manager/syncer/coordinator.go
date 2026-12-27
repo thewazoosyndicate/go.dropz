@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -29,6 +30,7 @@ const (
 const (
 	// Joining a camera's network regularly takes 10 to 20s
 	minWiFiTimeoutSeconds = 30
+	minFreeBytes          = 100 << 20
 	teardownTimeout       = 30 * time.Second // BLE/WiFi cleanup after cancel or failure
 	keepAliveInterval     = 3 * time.Second
 	apiReadyAttempts      = 10
@@ -171,6 +173,8 @@ type syncRun struct {
 	session *model.SyncSession
 	files   []model.SyncFile
 	phases  []model.SyncPhaseTiming
+	// in a row; written by the keep-alive goroutine
+	missedKeepAlives atomic.Int32
 }
 
 // cleanup registers teardown to run when the sync ends, in reverse order.
@@ -273,15 +277,17 @@ func (c *Coordinator) PerformCameraSync(task *SyncTask) {
 	defer release()
 
 	steps := []syncStep{
+		// First, before waking the camera for a library that is not there
+		{"Checking the library folder", 5, "Library folder not available", model.SyncPhaseConnect, c.stepPrepareFolders},
 		{"Connecting via BLE", 10, "BLE connection failed", model.SyncPhaseConnect, c.stepConnectBLE},
 		{"Checking for changes", 15, "", model.SyncPhaseConnect, c.stepSkipIfClean},
 		{"Waiting for camera to be idle", 20, "Camera busy or recording", model.SyncPhaseConnect, c.stepWaitIdle},
 		{"Waiting for camera WiFi AP", 25, "", model.SyncPhaseLink, c.stepWaitAP},
 		{"Connecting to WiFi", 30, "WiFi connection failed", model.SyncPhaseLink, c.stepConnectWiFi},
 		{"Waiting for GoPro API", 40, "GoPro API unreachable", model.SyncPhaseLink, c.stepAwaitAPI},
-		{"Preparing download", 50, "Failed to create destination folder", model.SyncPhaseCatalog, c.stepPrepareFolders},
 		{"Updating media catalog", 55, "Could not read the camera's media list", model.SyncPhaseCatalog, c.stepCatalog},
 		{"Downloading media", 60, "Media download failed", model.SyncPhaseTransfer, c.stepDownload},
+		{"Updating thumbnails", 99, "", model.SyncPhaseTransfer, c.stepThumbnails},
 	}
 	run.session.StepCount = int32(len(steps))
 
@@ -462,7 +468,10 @@ func (c *Coordinator) stepConnectBLE(r *syncRun) error {
 				return
 			case <-ticker.C:
 				if err := c.ble.KeepAlive(r.bleAddress); err != nil {
+					r.missedKeepAlives.Add(1)
 					c.log.Debug("Keep-alive failed", "camera", r.task.CameraName, "err", err)
+				} else {
+					r.missedKeepAlives.Store(0)
 				}
 			}
 		}
@@ -672,10 +681,14 @@ func (c *Coordinator) stepAwaitAPI(r *syncRun) error {
 	}
 }
 
-// stepPrepareFolders creates the destination folders.
+// stepPrepareFolders creates the destination folders and checks for room.
 func (c *Coordinator) stepPrepareFolders(r *syncRun) error {
 	if err := os.MkdirAll(r.config.DestinationFolder, 0755); err != nil {
-		return fmt.Errorf("cannot create destination folder %s: %w", r.config.DestinationFolder, err)
+		return stepError{"Library folder not available: " + r.config.DestinationFolder, err}
+	}
+	var fs syscall.Statfs_t
+	if err := syscall.Statfs(r.config.DestinationFolder, &fs); err == nil && fs.Bavail*uint64(fs.Bsize) < minFreeBytes {
+		return stepError{"Destination disk is full", wifi.ErrDiskFull}
 	}
 	r.folder = filepath.Join(r.config.DestinationFolder, r.camera.Camera.WiFiSSID)
 	if err := os.MkdirAll(r.folder, 0755); err != nil {
@@ -708,12 +721,19 @@ func (c *Coordinator) stepCatalog(r *syncRun) error {
 		c.log.Warn("Media catalog write failed", "camera", r.task.CameraName, "err", err)
 	}
 	dropStaleDerived(r.folder, r.media, r.names)
-	refreshThumbnails(r.task.Ctx, r.wifi, r.folder, r.media, r.names, c.log)
 
 	if r.task.CatalogOnly {
+		_ = c.stepThumbnails(r)
 		return errCatalogOnly
 	}
 	return nil
+}
+
+// stepThumbnails comes after the clips: a full card has thousands, and they
+// are the lesser loss when the camera leaves early.
+func (c *Coordinator) stepThumbnails(r *syncRun) error {
+	refreshThumbnails(r.task.Ctx, r.wifi, r.folder, r.media, r.names, c.log)
+	return r.task.Ctx.Err()
 }
 
 // stepDownload toggles turbo when configured and downloads the media.

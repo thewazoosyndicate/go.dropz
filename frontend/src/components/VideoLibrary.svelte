@@ -3,7 +3,7 @@
   import MediaToolbar from './MediaToolbar.svelte';
   import MediaGrid from './MediaGrid.svelte';
   import IconButton from './ui/IconButton.svelte';
-  import { getVideos, getTotalCount, getLoading } from '../lib/stores/videos.svelte.js';
+  import { getVideos, getTotalCount, getLoading, getVideosError } from '../lib/stores/videos.svelte.js';
   import { getManagedDevices, getAllDevices, displayName } from '../lib/stores/devices.svelte.js';
   import { loadVideos, previewVideo } from '../lib/grpc/actions.js';
   import { getLibraryTarget, clearLibraryTarget, getLibraryLastVisit, addToast, openPlayer } from '../lib/stores/ui.svelte.js';
@@ -56,9 +56,11 @@
     prevQueueSize = size;
   });
 
-  // Returning to the Local tab rescans, so it never shows a stale list
+  // Returning to the Local tab rescans, so it never shows a stale list.
+  // Another folder is another library.
+  let folder = $derived(getAppConfig()?.destinationFolder);
   $effect(() => {
-    if (source === 'local') loadVideos();
+    if (source === 'local' && folder) loadVideos();
   });
 
   let managedCameras = $derived.by(() =>
@@ -108,7 +110,6 @@
   }
 
   function openFolder() {
-    const folder = getAppConfig()?.destinationFolder;
     if (folder) ipcRenderer.send('desktop-open', folder);
   }
 </script>
@@ -145,6 +146,12 @@
       <div class="empty-state">
         <i class="fas fa-spinner fa-spin"></i>
         <p>Scanning files...</p>
+      </div>
+    {:else if getVideosError()}
+      <div class="empty-state">
+        <i class="fas fa-triangle-exclamation"></i>
+        <p>{getVideosError()}</p>
+        <p class="hint">Reconnect the drive, or choose another folder in Settings.</p>
       </div>
     {:else if videos.length === 0}
       <div class="empty-state">

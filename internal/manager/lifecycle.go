@@ -107,6 +107,12 @@ func (m *GoProManager) deviceManager() {
 			if !m.ble.CanJudgeAbsence() {
 				continue
 			}
+			// A connected camera stops advertising, so silence proves nothing
+			for _, cs := range m.db.GetAllCameras() {
+				if m.ble.IsConnected(cs.Camera.BLEAddress) {
+					_ = m.db.MarkCameraSeen(cs.Camera.ID)
+				}
+			}
 			config := m.db.GetConfig()
 			timeout := time.Duration(config.InactivityTimeoutSeconds) * time.Second
 			m.discoveryProcessor.MarkUnreachableDevicesBackground(timeout, m.notify)

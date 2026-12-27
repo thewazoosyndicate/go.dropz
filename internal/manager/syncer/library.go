@@ -2,6 +2,7 @@ package syncer
 
 import (
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"mime"
 	"os"
@@ -41,24 +42,29 @@ func mediaType(name string) string {
 // GetVideosByCamera scans the destination folder for media files and maps
 // them to cameras via WiFi SSID. Lives here because this package owns the
 // on-disk library layout (camera folders, catalog, thumbnails).
-func (c *Coordinator) GetVideosByCamera(cameraID string, startDate, endDate time.Time, limit, offset int) ([]*model.VideoFile, int) {
+func (c *Coordinator) GetVideosByCamera(cameraID string, startDate, endDate time.Time, limit, offset int) ([]*model.VideoFile, int, error) {
 	config := c.db.GetConfig()
 	if config.DestinationFolder == "" {
-		return []*model.VideoFile{}, 0
+		return []*model.VideoFile{}, 0, nil
 	}
 
 	// Build WiFi SSID to camera ID map
 	ssidToCamera := make(map[string]string)
+	everSynced := false
 	for _, cam := range c.db.GetAllCameras() {
+		everSynced = everSynced || !cam.Status.LastSynced.IsZero()
 		if cam.Camera.WiFiSSID != "" {
 			ssidToCamera[cam.Camera.WiFiSSID] = cam.Camera.ID
 		}
 	}
 
 	entries, err := os.ReadDir(config.DestinationFolder)
+	if errors.Is(err, os.ErrNotExist) && !everSynced {
+		return []*model.VideoFile{}, 0, nil // the first sync creates it
+	}
 	if err != nil {
 		c.log.Warn("Cannot read destination folder", "folder", config.DestinationFolder, "err", err)
-		return []*model.VideoFile{}, 0
+		return nil, 0, fmt.Errorf("library folder not available: %s", config.DestinationFolder)
 	}
 
 	var allVideos []*model.VideoFile
@@ -131,11 +137,11 @@ func (c *Coordinator) GetVideosByCamera(cameraID string, startDate, endDate time
 
 	totalCount := len(allVideos)
 	if offset >= totalCount {
-		return []*model.VideoFile{}, totalCount
+		return []*model.VideoFile{}, totalCount, nil
 	}
 	end := offset + limit
 	if limit == 0 || end > totalCount {
 		end = totalCount
 	}
-	return allVideos[offset:end], totalCount
+	return allVideos[offset:end], totalCount, nil
 }

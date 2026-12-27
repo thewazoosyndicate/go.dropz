@@ -6,7 +6,7 @@
   let { device } = $props();
 
   let name = $derived(displayName(device));
-  let isPairing = $derived(!!getPairingInProgress()[device.id]);
+  let isPairing = $derived(device.isPairing || !!getPairingInProgress()[device.id]);
   let signalStrength = $derived(getSignalLevel(device.rssi || -100));
   let signalColor = $derived(
     signalStrength >= 3 ? 'var(--state-ok)' :

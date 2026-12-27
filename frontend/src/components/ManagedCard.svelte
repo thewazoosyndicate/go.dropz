@@ -19,8 +19,13 @@
   let subtitle = $derived([device.model, factory !== name ? factory : ''].filter(Boolean).join(' · '));
 
   // A sync only takes clips from this window; the card must not claim more
-  let days = $derived(getAppConfig()?.daysThreshold || 7);
+  let days = $derived(getAppConfig()?.daysThreshold || 1);
   let windowText = $derived(days === 1 ? 'the last 24 hours' : `the last ${days} days`);
+
+  let groupPaused = $derived(getGroups().some(g => g.id === device.groupId && g.syncPaused));
+  let autoSync = $derived(!!getAppConfig()?.syncEnabled && !groupPaused);
+  let manualReason = $derived(groupPaused ? 'Its group is paused' : 'Automatic sync is off');
+  let checksOnReturn = $derived(!!getAppConfig()?.checkOnReturn && !groupPaused);
 
   let syncEntry = $derived(getSyncEntryForCamera(device.id));
   let inQueue = $derived(!!syncEntry);
@@ -221,12 +226,15 @@
         <div class="headline">
           <i class="fas fa-triangle-exclamation" aria-hidden="true"></i> {device.lastSyncError}
         </div>
-        <span class="detail">Dropz tries again on its own. Press Retry now to skip the wait.</span>
+        <span class="detail">{autoSync ? 'Dropz tries again on its own. Press Retry now to skip the wait.' : 'Press Retry now to try again.'}</span>
       </div>
     {:else if state === 'new'}
       <div class="block info">
-        <div class="headline"><i class="fas fa-video" aria-hidden="true"></i> {plural(device.newMediaCount, 'new clip')} on the camera</div>
-        <span class="detail">Syncs on its own once the camera is idle.</span>
+        <div class="headline"><i class="fas fa-video" aria-hidden="true"></i> {device.lastSynced ? `${plural(device.newMediaCount, 'new clip')} on the camera` : `${plural(device.newMediaCount, 'file')} on the camera, never synced`}</div>
+        <span class="detail">
+          {autoSync ? 'Syncs on its own once the camera is idle.' : `${manualReason}, press Sync now.`}
+          {#if !device.lastSynced}Takes {windowText}.{/if}
+        </span>
       </div>
     {:else if state === 'away'}
       <div class="block idle">
@@ -240,7 +248,7 @@
           {/if}
         </div>
         <span class="detail">
-          {#if device.lastSyncError}{device.lastSyncError}. {/if}Checks for new clips when it returns.
+          {#if device.lastSyncError}{device.lastSyncError}. {/if}{#if checksOnReturn}Checks for new clips when it returns.{/if}
         </span>
       </div>
     {:else if state === 'pairing'}
@@ -251,7 +259,7 @@
     {:else}
       <div class="block ok">
         <div class="headline"><i class="fas fa-check" aria-hidden="true"></i> No new clips to sync</div>
-        <span class="detail">{lastSyncedText ? `Last sync ${lastSyncedText}, covers ${windowText}.` : 'Not synced yet.'}</span>
+        <span class="detail">{lastSyncedText ? `Last sync ${lastSyncedText}. A sync takes clips from ${windowText}.` : 'Not synced yet.'}</span>
       </div>
     {/if}
   </div>

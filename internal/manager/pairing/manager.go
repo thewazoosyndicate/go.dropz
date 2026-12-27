@@ -2,6 +2,7 @@ package pairing
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"time"
@@ -12,6 +13,9 @@ import (
 )
 
 const pairingTimeout = 30 * time.Second
+
+// A bond without credentials cannot sync
+var errNoCredentials = errors.New("the camera did not share its WiFi password, open its pairing screen and try again")
 
 // bleClient is what pairing needs from ble.Manager; an interface so tests run
 // without a radio.
@@ -66,8 +70,6 @@ func (pm *Manager) PairCamera(cameraID string) (*model.ManagedCamera, error) {
 	}
 	defer release()
 
-	var verifiedPairingState bool
-
 	bleErr := pm.bleOperation(ctx, func() error {
 		if err := pm.ble.ConnectForPairing(bleAddress); err != nil {
 			return fmt.Errorf("failed to connect: %w", err)
@@ -79,21 +81,16 @@ func (pm *Manager) PairCamera(cameraID string) (*model.ManagedCamera, error) {
 		cam, exists := pm.db.GetCameraByID(cameraID)
 		isPaired := exists && cam.Camera.WiFiSSID != "" && cam.Camera.WiFiPassword != ""
 
-		if !isPaired {
-			// A bond without credentials cannot sync; user must retry
-			pm.log.Warn("Pairing completed but WiFi credentials not received", "camera", name)
-		}
-
-		// Only record paired when credentials were actually read; a bond
-		// without credentials can't sync and should be retried by the user.
 		_ = pm.db.SetCameraPairedByID(cameraID, isPaired)
 		pm.notifier()
-		verifiedPairingState = isPaired
 
 		if err := pm.ble.DisconnectQuietly(bleAddress); err != nil {
 			pm.log.Warn("Failed to disconnect after pairing", "camera", name, "err", err)
 		}
 
+		if !isPaired {
+			return errNoCredentials
+		}
 		return nil
 	})
 
@@ -115,6 +112,6 @@ func (pm *Manager) PairCamera(cameraID string) (*model.ManagedCamera, error) {
 		}
 	}
 
-	pm.log.Info("Pairing completed", append(cs.LogAttrs(), "paired", verifiedPairingState)...)
+	pm.log.Info("Pairing completed", cs.LogAttrs()...)
 	return managedCamera, nil
 }

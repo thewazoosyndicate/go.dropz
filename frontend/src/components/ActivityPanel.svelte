@@ -1,4 +1,5 @@
 <script>
+  import { getAppConfig } from '../lib/stores/config.svelte.js';
   import ActiveSyncCard from './ActiveSyncCard.svelte';
   import SessionRow from './SessionRow.svelte';
   import DiagnosticsLog from './DiagnosticsLog.svelte';
@@ -67,7 +68,7 @@
     <div class="section">
       <div class="section-title">Now</div>
       {#if now.length === 0}
-        <p class="quiet">Nothing running. Syncs start on their own when a managed camera has new clips.</p>
+        <p class="quiet">Nothing running. {getAppConfig()?.syncEnabled === false ? 'Automatic sync is off, cameras sync when you ask.' : 'Syncs start on their own when a managed camera has new clips.'}</p>
       {:else}
         <div class="stack">
           {#each now as entry (entry.cameraId + (entry.preview ? ':preview' : ''))}

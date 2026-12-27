@@ -21,7 +21,10 @@ const address = window.process?.env?.DROPZ_GRPC_ADDR || '127.0.0.1:50051';
 
 export function getClient() {
   if (!_client) {
-    _client = new serviceGrpc.DropzServiceClient(address, grpc.credentials.createInsecure());
+    _client = new serviceGrpc.DropzServiceClient(address, grpc.credentials.createInsecure(), {
+      // The default 4 MiB cuts off a long sync history or a large library
+      'grpc.max_receive_message_length': -1,
+    });
   }
   return _client;
 }

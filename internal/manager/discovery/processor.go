@@ -51,8 +51,8 @@ func (p *Processor) SetOnNewMediaAdvertised(fn func(cameraID string)) {
 
 // ProcessDiscoveredDeviceLive handles a single discovered device immediately (for live updates)
 func (p *Processor) ProcessDiscoveredDeviceLive(device ble.Device, notifier func()) {
-	p.processDevice(device)
-	if notifier != nil {
+	// Each notification sends every client the full state
+	if p.processDevice(device) && notifier != nil {
 		notifier()
 	}
 }
@@ -61,9 +61,10 @@ func (p *Processor) ProcessDiscoveredDeviceLive(device ble.Device, notifier func
 // Identity resolution order: serial number (stable across macOS's random
 // BLE addresses), then BLE address, then exact name (older cameras whose
 // advertisements carry no serial).
-func (p *Processor) processDevice(dev ble.Device) {
+// It reports whether a user could see the difference.
+func (p *Processor) processDevice(dev ble.Device) bool {
 	if dev.Name == "" || !strings.Contains(strings.ToLower(dev.Name), "gopro") {
-		return
+		return false
 	}
 
 	lookup, exists := p.db.FindCameraBySerial(dev.SerialNumber)
@@ -76,9 +77,22 @@ func (p *Processor) processDevice(dev ble.Device) {
 
 	if !exists {
 		p.createNewCamera(dev)
-		return
+		return true
 	}
-	p.updateExistingCamera(lookup.DBKey, dev)
+	return p.updateExistingCamera(lookup.DBKey, dev)
+}
+
+// signalBars mirrors getSignalLevel in the camera cards.
+func signalBars(rssi int32) int {
+	switch {
+	case rssi >= -50:
+		return 4
+	case rssi >= -65:
+		return 3
+	case rssi >= -80:
+		return 2
+	}
+	return 1
 }
 
 // createNewCamera creates a new camera entry in the database
@@ -115,7 +129,7 @@ func (p *Processor) createNewCamera(dev ble.Device) {
 }
 
 // updateExistingCamera atomically updates an existing camera entry.
-func (p *Processor) updateExistingCamera(dbKey string, dev ble.Device) {
+func (p *Processor) updateExistingCamera(dbKey string, dev ble.Device) (visible bool) {
 	var wasGoneFor time.Duration
 	var cameraID, cameraName string
 	wasUnreachable := false
@@ -165,6 +179,8 @@ func (p *Processor) updateExistingCamera(dbKey string, dev ble.Device) {
 		if dev.PairingMode && !cs.Status.InPairingMode {
 			enteredPairingMode = true
 		}
+		visible = durable || wasUnreachable || dev.PairingMode != cs.Status.InPairingMode ||
+			signalBars(dev.RSSI) != signalBars(cs.Camera.RSSI)
 		cs.Status.InPairingMode = dev.PairingMode
 
 		cs.Camera.RSSI = dev.RSSI
@@ -174,7 +190,7 @@ func (p *Processor) updateExistingCamera(dbKey string, dev ble.Device) {
 	})
 	if err != nil {
 		p.log.Error("Failed to update discovered camera", "camera", dev.Name, "ble_addr", dev.BLEAddress, "err", err)
-		return
+		return false
 	}
 
 	// Rising edge of the advertised new-media flag. The flag reflects the
@@ -198,6 +214,7 @@ func (p *Processor) updateExistingCamera(dbKey string, dev ble.Device) {
 		p.log.Info("Camera advertises new media", "camera_id", cameraID, "camera", cameraName)
 		p.onNewMediaAdvertised(cameraID)
 	}
+	return visible
 }
 
 // MarkUnreachableDevicesBackground marks cameras as unreachable from background tasks.

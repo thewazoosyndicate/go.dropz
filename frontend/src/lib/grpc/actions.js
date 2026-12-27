@@ -5,48 +5,41 @@ import { updateDevice, setPairingInProgress, getAllDevices, findDeviceById, disp
 import { addOrUpdateSyncEntry, removeSyncEntry } from '../stores/sync.svelte.js';
 import { setAppConfig, updateConfigField } from '../stores/config.svelte.js';
 import { addToast, addLog } from '../stores/ui.svelte.js';
-import { setVideos, setLoading } from '../stores/videos.svelte.js';
+import { setVideos, setVideosError, setLoading } from '../stores/videos.svelte.js';
 import { setGroups, addOrUpdateGroup, removeGroup as removeGroupFromStore } from '../stores/groups.svelte.js';
 
+function failureText(error, response) {
+  return error ? error.details || error.message : response.getMessage();
+}
+
+// Resolves to whether the camera is paired now. No deadline of its own: the
+// backend has one per step, and pairs one camera at a time.
 export function pairDevice(cameraId) {
   const device = findDeviceById(cameraId);
-  if (!device?.id) return;
+  if (!device?.id) return Promise.resolve(false);
 
   setPairingInProgress(cameraId, true);
   addLog(`Pairing ${getDisplayName(device)}...`, 'info');
 
-  const client = getClient();
   const request = new proto.PairCameraRequest();
   request.setCameraId(device.id);
 
-  const timeout = setTimeout(() => {
-    setPairingInProgress(cameraId, false);
-    addToast(`Pairing timed out for ${getDisplayName(device)}`, 'error');
-  }, 30000);
+  return new Promise((resolve) => {
+    getClient().pairCamera(request, (error, response) => {
+      setPairingInProgress(cameraId, false);
+      if (error || !response.getSuccess()) {
+        const msg = failureText(error, response);
+        addToast(`Could not pair ${getDisplayName(device)}: ${msg}`, 'error');
+        addLog(`Pairing failed: ${msg}`, 'error');
+        return resolve(false);
+      }
 
-  client.pairCamera(request, (error, response) => {
-    clearTimeout(timeout);
-    setPairingInProgress(cameraId, false);
-
-    if (error || !response.getSuccess()) {
-      const msg = error ? error.message : response.getMessage();
-      addToast(`Failed to pair ${getDisplayName(device)}`, 'error');
-      addLog(`Pairing failed: ${msg}`, 'error');
-      return;
-    }
-
-    addToast(`Paired ${getDisplayName(device)}`, 'success');
-    addLog(`Paired ${getDisplayName(device)}`, 'success');
-
-    const resultCamera = response.getCamera();
-    if (resultCamera) {
-      const updated = processCamera(resultCamera);
+      addToast(`Paired ${getDisplayName(device)}`, 'success');
+      addLog(`Paired ${getDisplayName(device)}`, 'success');
+      const updated = response.getCamera() && processCamera(response.getCamera());
       if (updated) updateDevice(updated);
-    } else {
-      device.isPaired = true;
-      device.isPairing = false;
-      updateDevice({ ...device });
-    }
+      resolve(true);
+    });
   });
 }
 
@@ -62,7 +55,7 @@ export function addToSyncQueue(cameraId) {
 
   client.forceSync(request, (error, response) => {
     if (error || !response.getSuccess()) {
-      addToast(`Failed to sync ${getDisplayName(device)}`, 'error');
+      addToast(`Could not sync ${getDisplayName(device)}: ${failureText(error, response)}`, 'error');
       return;
     }
 
@@ -144,13 +137,15 @@ export function toggleDeviceManaged(cameraId, isManaged) {
   request.setCameraId(device.id);
 
   client[method](request, (error, response) => {
-    if (error || !response.getSuccess()) return;
+    if (error || !response.getSuccess()) {
+      addToast(`Could not ${isManaged ? 'add' : 'remove'} ${getDisplayName(device)}: ${failureText(error, response)}`, 'error');
+      return;
+    }
 
     const action = isManaged ? 'Added' : 'Removed';
     addToast(`${action} ${getDisplayName(device)} ${isManaged ? 'to' : 'from'} pool`, 'success');
 
     device.isManaged = isManaged;
-    if (isManaged) device.isPaired = true;
 
     if (isManaged && response.getCamera) {
       const managedCamera = response.getCamera();
@@ -174,10 +169,9 @@ export function pairAllInPairingMode() {
     return 0;
   }
   addLog(`Pairing ${targets.length} camera(s) in pairing mode`, 'info');
-  targets.forEach(d => {
-    // ManageCamera pairs unpaired cameras itself; pairDevice would race it
-    if (d.isManaged) pairDevice(d.id);
-    else toggleDeviceManaged(d.id, true);
+  targets.forEach(async (d) => {
+    // Pair first: only then is the outcome known here
+    if (await pairDevice(d.id) && !d.isManaged) toggleDeviceManaged(d.id, true);
   });
   return targets.length;
 }
@@ -271,18 +265,17 @@ export function resetAllSettings() {
   });
 }
 
-export function loadVideos(cameraId = '', limit = 200, offset = 0) {
+// The whole library: filters, sorting and "new" have to see every file.
+export function loadVideos() {
   setLoading(true);
   const client = getClient();
   const request = new proto.GetVideosRequest();
-  request.setCameraId(cameraId);
-  request.setLimit(limit);
-  request.setOffset(offset);
 
   client.getVideos(request, (error, response) => {
     setLoading(false);
     if (error) {
-      console.error('Error loading videos:', error.message);
+      const msg = failureText(error);
+      setVideosError(msg[0].toUpperCase() + msg.slice(1));
       return;
     }
 

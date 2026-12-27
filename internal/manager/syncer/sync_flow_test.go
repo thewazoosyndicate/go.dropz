@@ -383,7 +383,7 @@ func TestSyncRecordsFailedSessionWithStep(t *testing.T) {
 	if s.Outcome != model.SyncOutcomeFailed || s.Error != "BLE connection failed" {
 		t.Errorf("outcome = %s %q, want failed with the step's user message", s.Outcome, s.Error)
 	}
-	if s.FailedStep != "Connecting via BLE" || s.StepIndex != 1 || s.StepCount != 9 {
+	if s.FailedStep != "Connecting via BLE" || s.StepIndex != 2 || s.StepCount != 10 {
 		t.Errorf("failed step = %q at %d/%d", s.FailedStep, s.StepIndex, s.StepCount)
 	}
 }
@@ -585,5 +585,52 @@ func TestNoAnswerIsExplained(t *testing.T) {
 	cs, _ := c.db.GetCameraByID("cam1")
 	if !strings.Contains(cs.Status.LastSyncError, "No answer over Bluetooth") {
 		t.Errorf("error shown = %q", cs.Status.LastSyncError)
+	}
+}
+
+func TestMissingLibraryFolderFailsBeforeTheRadio(t *testing.T) {
+	c, fb, _, task := newFlowCoordinator(t)
+	inTheWay := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(inTheWay, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	cfg := c.db.GetConfig()
+	cfg.DestinationFolder = filepath.Join(inTheWay, "library")
+	if err := c.db.UpdateConfig(cfg); err != nil {
+		t.Fatal(err)
+	}
+
+	c.syncSem <- struct{}{}
+	c.PerformCameraSync(task)
+
+	cs, _ := c.db.GetCameraByID("cam1")
+	if fb.connects.Load() != 0 || !strings.Contains(cs.Status.LastSyncError, "Library folder not available") {
+		t.Errorf("connects = %d, error = %q", fb.connects.Load(), cs.Status.LastSyncError)
+	}
+}
+
+func TestQuittingKeepsTheRequest(t *testing.T) {
+	c, _, _, task := newFlowCoordinator(t)
+	ctx, quit := context.WithCancel(context.Background())
+	c.ctx = ctx
+	quit()
+	task.Cancel()
+
+	c.syncSem <- struct{}{}
+	c.PerformCameraSync(task)
+
+	if len(c.db.GetSyncQueue()) != 1 {
+		t.Error("the request must survive to the next launch")
+	}
+}
+
+func TestMissingLibraryIsAnErrorOnceSynced(t *testing.T) {
+	c, _, _, _ := newFlowCoordinator(t)
+	if _, _, err := c.GetVideosByCamera("", time.Time{}, time.Time{}, 0, 0); err != nil {
+		t.Errorf("before a first sync: %v", err)
+	}
+	_ = c.db.MarkCameraSyncedByID("cam1")
+	if _, _, err := c.GetVideosByCamera("", time.Time{}, time.Time{}, 0, 0); err == nil {
+		t.Error("a library that vanished must not look empty")
 	}
 }

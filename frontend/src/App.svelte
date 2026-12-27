@@ -8,7 +8,7 @@
   import { loadThemePreference } from './lib/stores/ui.svelte.js';
   import { startDeviceStreaming, cancelAllStreams } from './lib/grpc/streams.js';
   import { loadConfig, loadGroups } from './lib/grpc/actions.js';
-  import { setServiceRunning } from './lib/stores/connection.svelte.js';
+  import { setServiceRunning, setBackendProblem } from './lib/stores/connection.svelte.js';
   import { addLog } from './lib/stores/ui.svelte.js';
 
   const { ipcRenderer } = window.require('electron');
@@ -19,6 +19,7 @@
   ipcRenderer.on('go-binary-status', (event, data) => {
     setServiceRunning(data.running);
     if (data.running) {
+      setBackendProblem('');
       addLog('Service started', 'info');
       // Every time, not only the first: a restarted backend has no streams
       startDeviceStreaming();
@@ -31,6 +32,7 @@
   });
 
   ipcRenderer.on('go-binary-error', (event, msg) => {
+    setBackendProblem(msg);
     addLog(`Service error: ${msg}`, 'error');
   });
 

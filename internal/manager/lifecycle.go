@@ -79,11 +79,15 @@ func (m *GoProManager) deviceManager() {
 	unreachableTicker := time.NewTicker(unreachableInterval)
 	defer unreachableTicker.Stop()
 
+	m.updateAwake()
+	defer func() { _, _ = m.awake.Set(false) }()
+
 	for {
 		select {
 		case <-m.ctx.Done():
 			return
 		case <-syncTicker.C:
+			m.updateAwake()
 			m.syncCoordinator.ProcessSyncQueue()
 			// Checked here (most frequent ticker) so config changes take effect within 30s
 			newSeconds := m.db.GetConfig().StatusCheckIntervalSeconds
@@ -102,6 +106,7 @@ func (m *GoProManager) deviceManager() {
 				m.enqueueStatusChecks()
 			}
 		case <-m.syncCoordinator.Wakeups():
+			m.updateAwake()
 			m.syncCoordinator.ProcessSyncQueue()
 		case <-unreachableTicker.C:
 			if !m.ble.CanJudgeAbsence() {

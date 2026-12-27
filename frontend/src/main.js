@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, shell, powerSaveBlocker } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron');
 const path = require('path');
 const log = require('electron-log/main');
 const fs = require('fs');
@@ -375,19 +375,6 @@ ipcMain.on('desktop-show', (_event, target) => {
     '--method', 'org.freedesktop.FileManager1.ShowItems',
     `['${uri}']`, '',
   ], () => spawnDetached('xdg-open', [path.dirname(target)]));
-});
-
-// A suspended computer hears no camera come back. The screen may still turn off.
-let awakeBlocker = null;
-ipcMain.on('keep-awake', (_event, wanted) => {
-  if (!!wanted === (awakeBlocker !== null)) return;
-  if (wanted) {
-    awakeBlocker = powerSaveBlocker.start('prevent-app-suspension');
-  } else {
-    powerSaveBlocker.stop(awakeBlocker);
-    awakeBlocker = null;
-  }
-  log.info(`Keep the computer awake: ${!!wanted}`);
 });
 
 // Handle folder selection dialog for destination folder setting

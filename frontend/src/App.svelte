@@ -8,18 +8,12 @@
   import { loadThemePreference } from './lib/stores/ui.svelte.js';
   import { startDeviceStreaming, cancelAllStreams } from './lib/grpc/streams.js';
   import { loadConfig, loadGroups } from './lib/grpc/actions.js';
-  import { getAppConfig } from './lib/stores/config.svelte.js';
-  import { getManagedDevices } from './lib/stores/devices.svelte.js';
   import { setServiceRunning, setBackendProblem } from './lib/stores/connection.svelte.js';
   import { addLog } from './lib/stores/ui.svelte.js';
 
   const { ipcRenderer } = window.require('electron');
 
   loadThemePreference();
-
-  $effect(() => {
-    ipcRenderer.send('keep-awake', !!getAppConfig()?.syncEnabled && Object.keys(getManagedDevices()).length > 0);
-  });
 
   // IPC listeners
   ipcRenderer.on('go-binary-status', (event, data) => {

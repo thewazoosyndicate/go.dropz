@@ -56,7 +56,9 @@ func (db *Store) MarshalJSON() ([]byte, error) {
 }
 
 func (db *Store) UnmarshalJSON(data []byte) error {
-	var aux storeJSON
+	// A setting newer than the file keeps its default instead of zero
+	config := model.DefaultConfig()
+	aux := storeJSON{Config: &config}
 	if err := json.Unmarshal(data, &aux); err != nil {
 		return err
 	}
@@ -153,18 +155,6 @@ func (db *Store) loadFromFile(path string) error {
 	if err := json.Unmarshal(data, db); err != nil {
 		db.log.Error("Store file is corrupt", "path", path, "bytes", len(data), "err", err)
 		return fmt.Errorf("failed to unmarshal store: %w", err)
-	}
-
-	// Files from before the setting existed; an explicit false is a choice
-	var file struct {
-		Config struct {
-			CheckOnReturn *bool `json:"check_on_return"`
-		} `json:"config"`
-	}
-	_ = json.Unmarshal(data, &file)
-	if db.config.StatusCheckIntervalSeconds > 0 && file.Config.CheckOnReturn == nil {
-		db.config.CheckOnReturn = true
-		db.log.Info("Store migration applied", "migration", "check_on_return")
 	}
 
 	return nil

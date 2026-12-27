@@ -1,7 +1,7 @@
 {
   "name": "dropz-electron",
   "version": "0.9.0",
-  "description": "Electron frontend for Dropz",
+  "description": "Sync clips from GoPro cameras",
   "main": "src/main.js",
   "desktopName": "dropz-electron.desktop",
   "homepage": "https://dropz.cloud",
@@ -87,14 +87,14 @@
         "entry": {
           "Icon": "dropz-electron",
           "Name": "Dropz",
-          "Comment": "Electron frontend for Dropz",
+          "Comment": "Sync clips from GoPro cameras",
           "Categories": "Utility;",
           "StartupWMClass": "dropz-electron"
         }
       },
       "artifactName": "${productName}.${ext}",
       "executableName": "dropz-electron",
-      "synopsis": "Electron frontend for Dropz",
+      "synopsis": "Sync clips from GoPro cameras",
       "mimeTypes": [
         "x-scheme-handler/dropz"
       ],

@@ -46,7 +46,7 @@
   <div class="panel-header">
     <h2><i class="fas fa-search" aria-hidden="true"></i> Nearby</h2>
     <div class="header-controls">
-      <span class="badge" title="Cameras in range">{seenCount}</span>
+      <span class="badge" title="Cameras in range you have not added yet">{seenCount}</span>
       <Button size="sm" variant="primary" icon="fa-link" disabled={pairableCount === 0}
               title={pairableCount > 0 ? `Pair ${pairableCount} camera(s) showing the pairing screen` : 'Put cameras in pairing mode first'}
               onclick={pairAllInPairingMode}>
@@ -63,7 +63,7 @@
           <p>{getBluetoothProblem()}</p>
           <p class="hint">Cameras appear here once Bluetooth works. No restart needed.</p>
         {:else}
-          <p>No cameras nearby</p>
+          <p>No new cameras nearby</p>
           <p class="hint">Cameras appear here when they are on and within Bluetooth range.</p>
         {/if}
       </div>

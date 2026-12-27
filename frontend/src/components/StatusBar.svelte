@@ -8,6 +8,7 @@
 
   let discoveredCount = $derived(getNearbyCount());
   let managedCount = $derived(Object.keys(getManagedDevices()).length);
+  let inRangeCount = $derived(Object.values(getManagedDevices()).filter(d => d.isReachable).length);
   let running = $derived(getServiceRunning());
   let reconnecting = $derived(isAnyReconnecting());
   let isDark = $derived(getTheme() === 'dark');
@@ -61,7 +62,7 @@
   <div class="status-left">
     <img src="imgs/logo.svg" alt="Dropz" class="logo" />
     <span class="summary">
-      {managedCount} managed &middot; {discoveredCount} nearby
+      {managedCount > 0 ? `${inRangeCount} of ${managedCount} in range` : 'No camera added yet'}{#if discoveredCount > 0}&nbsp;&middot; {discoveredCount} new nearby{/if}
     </span>
   </div>
   <div class="status-right">

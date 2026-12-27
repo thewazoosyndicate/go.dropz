@@ -6,10 +6,10 @@
   import { getVideos, getTotalCount, getLoading, getVideosError } from '../lib/stores/videos.svelte.js';
   import { getManagedDevices, getAllDevices, displayName } from '../lib/stores/devices.svelte.js';
   import { loadVideos, previewVideo } from '../lib/grpc/actions.js';
-  import { getLibraryTarget, clearLibraryTarget, getLibraryLastVisit, addToast, openPlayer } from '../lib/stores/ui.svelte.js';
+  import { getLibraryTarget, clearLibraryTarget, getLibraryLastVisit, getLibrarySort, setLibrarySort, addToast, openPlayer } from '../lib/stores/ui.svelte.js';
   import { getSyncQueue, getNewFilePaths, getSessionById } from '../lib/stores/sync.svelte.js';
   import { getAppConfig } from '../lib/stores/config.svelte.js';
-  import { fromLibraryVideo, filterKind, sortItems } from '../lib/media.js';
+  import { fromLibraryVideo, filterKind, numberJumps, sortItems } from '../lib/media.js';
   import { formatDayLabel, formatClock, plural } from '../lib/format.js';
 
   const { ipcRenderer } = window.require('electron');
@@ -23,7 +23,8 @@
   // 'all' | 'new' | { sessionId }
   let filter = $state('all');
   let kind = $state('all');
-  let sortBy = $state('date');
+  let sortBy = $state(getLibrarySort());
+  $effect(() => setLibrarySort(sortBy));
   let sortAsc = $state(false);
 
   let cameraNames = $derived.by(() => {
@@ -45,6 +46,8 @@
     if (filter?.sessionId) return sessionPaths.has(i.localPath);
     return true;
   }), kind), sortBy, sortAsc));
+
+  let jumps = $derived(sortBy === 'jump' ? numberJumps(normalized) : undefined);
 
   // Reload when a sync leaves the queue: its downloads are on disk now.
   // Cheaper and quieter than watching the filesystem while a download is
@@ -160,7 +163,7 @@
         <p class="hint">Sync a camera and its clips land here.</p>
       </div>
     {:else}
-      <MediaToolbar bind:kind bind:sortBy bind:sortAsc>
+      <MediaToolbar bind:kind bind:sortBy bind:sortAsc offerJumps>
         {#snippet leading()}
           {#if filter?.sessionId}
             <button class="chip active" onclick={() => filter = 'all'} title="Clear">
@@ -175,7 +178,7 @@
         {/snippet}
       </MediaToolbar>
       <div class="scroll">
-        <MediaGrid items={shown} {sortBy} {newKeys} {pendingKey} onPlay={play} />
+        <MediaGrid items={shown} {sortBy} {jumps} {newKeys} {pendingKey} onPlay={play} />
       </div>
     {/if}
   </div>

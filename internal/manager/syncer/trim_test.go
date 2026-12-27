@@ -1,9 +1,13 @@
 package syncer
 
 import (
+	"context"
+	"log/slog"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func TestSnapToKeyframe(t *testing.T) {
@@ -32,5 +36,33 @@ func TestTrimNameAvoidsCollisions(t *testing.T) {
 	}
 	if got := msArg(11011); got != "11.011" {
 		t.Errorf("msArg = %q", got)
+	}
+}
+
+func TestTrimKeepsTheTimeOfItsSource(t *testing.T) {
+	ff := ffmpegPath()
+	if ff == "" {
+		t.Skip("no ffmpeg")
+	}
+	src := filepath.Join(t.TempDir(), "GX010001.MP4")
+	if out, err := exec.Command(ff, "-v", "error", "-f", "lavfi", "-i", "testsrc=d=4:s=160x120:r=10",
+		"-c:v", "mpeg4", "-g", "10", src).CombinedOutput(); err != nil {
+		t.Skipf("ffmpeg cannot make a clip: %v %s", err, out)
+	}
+	filmed := time.Date(2026, 3, 1, 12, 19, 14, 0, time.Local)
+	if err := os.Chtimes(src, filmed, filmed); err != nil {
+		t.Fatal(err)
+	}
+	c := &Coordinator{ctx: context.Background(), log: slog.New(slog.DiscardHandler)}
+	res, err := c.TrimVideo(src, 1000, 3000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fi, err := os.Stat(res.OutputPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !fi.ModTime().Equal(filmed) {
+		t.Errorf("trimmed clip dated %v, filmed %v", fi.ModTime(), filmed)
 	}
 }

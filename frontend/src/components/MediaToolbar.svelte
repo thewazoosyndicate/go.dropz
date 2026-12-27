@@ -4,7 +4,7 @@
   // own buttons after the sort (trailing).
   import IconButton from './ui/IconButton.svelte';
 
-  let { kind = $bindable('all'), sortBy = $bindable('date'), sortAsc = $bindable(false), leading, trailing } = $props();
+  let { kind = $bindable('all'), sortBy = $bindable('date'), sortAsc = $bindable(false), offerJumps = false, leading, trailing } = $props();
 
   function toggleKind(k) {
     kind = kind === k ? 'all' : k;
@@ -20,6 +20,7 @@
   <div class="trailing">
     <select bind:value={sortBy} aria-label="Sort by">
       <option value="date">Date</option>
+      {#if offerJumps}<option value="jump">Jump</option>{/if}
       <option value="name">Name</option>
       <option value="size">Size</option>
     </select>

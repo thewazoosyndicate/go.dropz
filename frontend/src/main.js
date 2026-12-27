@@ -377,6 +377,13 @@ ipcMain.on('desktop-show', (_event, target) => {
   ], () => spawnDetached('xdg-open', [path.dirname(target)]));
 });
 
+ipcMain.on('open-release', (_event, version) => {
+  if (!/^\d+\.\d+\.\d+$/.test(version)) return;
+  const url = `https://github.com/thewazoosyndicate/go.dropz/releases/tag/v${version}`;
+  if (process.platform !== 'linux') { shell.openExternal(url); return; }
+  spawnDetached('xdg-open', [url]);
+});
+
 // Handle folder selection dialog for destination folder setting
 ipcMain.on('open-folder-dialog', (event) => {
   log.info('Open folder dialog requested');

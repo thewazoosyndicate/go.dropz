@@ -125,12 +125,22 @@ func (m *GoProManager) statusCheckWorker() {
 	defer m.wg.Done()
 	defer m.log.Debug("Status check worker stopped")
 
+	retries := make(map[string]int)
+
 	for {
 		select {
 		case <-m.ctx.Done():
 			return
 		case cameraID := <-m.statusCheckRequest:
-			m.checkSingleCameraStatusByID(cameraID)
+			answered := m.checkSingleCameraStatusByID(cameraID)
+			if retryStatusCheck(retries, cameraID, answered) {
+				time.AfterFunc(statusRetryDelay, func() {
+					select {
+					case m.statusCheckRequest <- cameraID:
+					default:
+					}
+				})
+			}
 		}
 	}
 }

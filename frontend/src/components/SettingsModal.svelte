@@ -106,7 +106,7 @@
             <div class="setting-item toggle-row">
               <div>
                 <span class="setting-label">Sync automatically</span>
-                <p class="setting-hint">Off, cameras only sync when you ask</p>
+                <p class="setting-hint">While on, Dropz keeps the computer awake, the screen may turn off. Off, cameras only sync when you ask</p>
               </div>
               <Toggle checked={config.syncEnabled} onchange={(v) => updateSetting('sync_enabled', v)} />
             </div>

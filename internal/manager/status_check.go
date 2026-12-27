@@ -11,6 +11,13 @@ import (
 // statusReadyTimeout bounds the wait for real media counts after wake.
 const statusReadyTimeout = 8 * time.Second
 
+// A camera carried back in is first heard from the edge of its range, where
+// connecting often fails. The regular check is minutes away, or turned off.
+const (
+	statusRetryDelay = 15 * time.Second
+	statusRetryMax   = 3
+)
+
 // notReadyMessage is the only camera error a status check sets, so the next
 // good one may clear it without hiding a failed sync.
 const notReadyMessage = "Camera not ready, will retry"
@@ -46,19 +53,30 @@ func (m *GoProManager) enqueueStatusChecks() {
 	}
 }
 
-// checkSingleCameraStatusByID runs a BLE status check for one camera, looked up fresh by ID.
-func (m *GoProManager) checkSingleCameraStatusByID(cameraID string) {
+// retryStatusCheck reports whether another attempt is due, and counts it.
+func retryStatusCheck(retries map[string]int, cameraID string, answered bool) bool {
+	if answered || retries[cameraID] >= statusRetryMax {
+		delete(retries, cameraID)
+		return false
+	}
+	retries[cameraID]++
+	return true
+}
+
+// checkSingleCameraStatusByID returns false when the camera was asked and did
+// not answer; a skipped check returns true, it needs no retry.
+func (m *GoProManager) checkSingleCameraStatusByID(cameraID string) bool {
 	cs, ok := m.db.GetCameraByID(cameraID)
 	if !ok {
 		m.log.Warn("Camera not found for status check", "camera_id", cameraID)
-		return
+		return true
 	}
 	if !cs.Status.IsReachable || cs.Status.IsSyncing || cs.Status.IsPairing {
-		return
+		return true
 	}
 	if m.db.IsCameraSyncPaused(cameraID) {
 		m.log.Debug("Status check skipped, group paused", cs.LogAttrs()...)
-		return
+		return true
 	}
 
 	bleAddress := cs.Camera.BLEAddress
@@ -67,7 +85,7 @@ func (m *GoProManager) checkSingleCameraStatusByID(cameraID string) {
 	// the next tick re-checks.
 	release, ok := m.ble.TryAcquireSession(bleAddress)
 	if !ok {
-		return
+		return true
 	}
 	defer release()
 
@@ -82,10 +100,10 @@ func (m *GoProManager) checkSingleCameraStatusByID(cameraID string) {
 				_ = m.db.SetLastSyncErrorByID(cs.Camera.ID, notReadyMessage)
 				m.notify()
 			}
-			return
+			return false
 		}
 		m.log.Debug("Status check connect failed", append(cs.LogAttrs(), "err", err)...)
-		return
+		return false
 	}
 
 	statusIDs := []byte{
@@ -103,7 +121,7 @@ func (m *GoProManager) checkSingleCameraStatusByID(cameraID string) {
 	if err != nil {
 		m.log.Debug("Status check query failed", append(cs.LogAttrs(), "err", err)...)
 		_ = m.ble.Disconnect(bleAddress)
-		return
+		return false
 	}
 
 	if cs.Status.LastSyncError == notReadyMessage {
@@ -131,7 +149,7 @@ func (m *GoProManager) checkSingleCameraStatusByID(cameraID string) {
 		// Fires on every poll while recording, hence Debug
 		m.log.Debug("Camera busy or recording, leaving it awake", cs.LogAttrs()...)
 		_ = m.ble.DisconnectQuietly(bleAddress)
-		return
+		return true
 	}
 
 	if !syncQueued && ble.SleepNeedsReconnect(cs.Metadata.ModelID) {
@@ -139,7 +157,7 @@ func (m *GoProManager) checkSingleCameraStatusByID(cameraID string) {
 		if err := m.ble.ConnectForStatusCheck(bleAddress); err != nil {
 			// Camera stays awake; next status check will retry the sleep
 			m.log.Debug("Sleep reconnect failed, camera left awake", append(cs.LogAttrs(), "err", err)...)
-			return
+			return true
 		}
 	}
 
@@ -154,6 +172,7 @@ func (m *GoProManager) checkSingleCameraStatusByID(cameraID string) {
 	if syncQueued {
 		m.syncCoordinator.Wake()
 	}
+	return true
 }
 
 // hasNewMedia compares the card with the last completed sync. Any change

@@ -550,7 +550,6 @@ export function trimVideo(videoPath, startMs, endMs) {
         outputPath: response.getOutputPath(),
         name: response.getName(),
         thumbnailPath: response.getThumbnailPath(),
-        previewPath: response.getPreviewPath(),
         sizeBytes: response.getSizeBytes(),
         startMs: response.getStartMs(),
         endMs: response.getEndMs(),

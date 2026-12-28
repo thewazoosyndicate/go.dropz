@@ -31,6 +31,12 @@ probe:
 	@mkdir -p bin
 	go build -o bin/ble-probe cmd/ble-probe/main.go
 
+# The generator bundled with grpc-tools is too old for google-protobuf 4, and
+# the two only work together at the same version: taken from what is installed.
+PROTOC_GEN_JS_VERSION = $(shell cd frontend && node -p "require('google-protobuf/package.json').version")
+PROTOC_GEN_JS_OS = $(if $(filter Darwin,$(shell uname -s)),osx,linux)-$(if $(filter arm64 aarch64,$(shell uname -m)),aarch_64,x86_64)
+PROTOC_GEN_JS_URL = https://github.com/protocolbuffers/protobuf-javascript/releases/download/v$(PROTOC_GEN_JS_VERSION)/protobuf-javascript-$(PROTOC_GEN_JS_VERSION)-$(PROTOC_GEN_JS_OS).tar.gz
+
 # protoc plugins are versioned tools, not module deps: install once, pinned.
 # A "go get -u" here silently upgraded go.mod on every proto regen.
 proto:
@@ -58,8 +64,11 @@ proto:
 	fi
 	@rm -rf github.com
 	@echo "Generating JavaScript protobuf code..."
+	@mkdir -p tmp/protoc-gen-js
+	curl -fsSL $(PROTOC_GEN_JS_URL) | tar xz -C tmp/protoc-gen-js
+	protoc --plugin=protoc-gen-js=tmp/protoc-gen-js/bin/protoc-gen-js -I=proto -I=include -I=/usr/local/include -I=/usr/include \
+		--js_out=import_style=commonjs:frontend/src/proto proto/*.proto
 	cd frontend && npx grpc_tools_node_protoc \
-		--js_out=import_style=commonjs:./src/proto \
 		--grpc_out=grpc_js:./src/proto \
 		--proto_path=../proto \
 		../proto/*.proto

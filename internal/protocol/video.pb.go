@@ -449,7 +449,6 @@ type TrimVideoResponse struct {
 	OutputPath    string                 `protobuf:"bytes,1,opt,name=output_path,json=outputPath,proto3" json:"output_path,omitempty"`
 	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
 	ThumbnailPath string                 `protobuf:"bytes,3,opt,name=thumbnail_path,json=thumbnailPath,proto3" json:"thumbnail_path,omitempty"` // empty when the thumbnail could not be made
-	PreviewPath   string                 `protobuf:"bytes,4,opt,name=preview_path,json=previewPath,proto3" json:"preview_path,omitempty"`       // empty when the source had no proxy
 	SizeBytes     int64                  `protobuf:"varint,5,opt,name=size_bytes,json=sizeBytes,proto3" json:"size_bytes,omitempty"`
 	StartMs       int64                  `protobuf:"varint,6,opt,name=start_ms,json=startMs,proto3" json:"start_ms,omitempty"` // where the cut really starts
 	EndMs         int64                  `protobuf:"varint,7,opt,name=end_ms,json=endMs,proto3" json:"end_ms,omitempty"`
@@ -504,13 +503,6 @@ func (x *TrimVideoResponse) GetName() string {
 func (x *TrimVideoResponse) GetThumbnailPath() string {
 	if x != nil {
 		return x.ThumbnailPath
-	}
-	return ""
-}
-
-func (x *TrimVideoResponse) GetPreviewPath() string {
-	if x != nil {
-		return x.PreviewPath
 	}
 	return ""
 }
@@ -580,17 +572,16 @@ const file_video_proto_rawDesc = "" +
 	"\n" +
 	"video_path\x18\x01 \x01(\tR\tvideoPath\x12\x19\n" +
 	"\bstart_ms\x18\x02 \x01(\x03R\astartMs\x12\x15\n" +
-	"\x06end_ms\x18\x03 \x01(\x03R\x05endMs\"\xe3\x01\n" +
+	"\x06end_ms\x18\x03 \x01(\x03R\x05endMs\"\xc6\x01\n" +
 	"\x11TrimVideoResponse\x12\x1f\n" +
 	"\voutput_path\x18\x01 \x01(\tR\n" +
 	"outputPath\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12%\n" +
-	"\x0ethumbnail_path\x18\x03 \x01(\tR\rthumbnailPath\x12!\n" +
-	"\fpreview_path\x18\x04 \x01(\tR\vpreviewPath\x12\x1d\n" +
+	"\x0ethumbnail_path\x18\x03 \x01(\tR\rthumbnailPath\x12\x1d\n" +
 	"\n" +
 	"size_bytes\x18\x05 \x01(\x03R\tsizeBytes\x12\x19\n" +
 	"\bstart_ms\x18\x06 \x01(\x03R\astartMs\x12\x15\n" +
-	"\x06end_ms\x18\a \x01(\x03R\x05endMsB*Z(github.com/dropz/dropz/internal/protocolb\x06proto3"
+	"\x06end_ms\x18\a \x01(\x03R\x05endMsJ\x04\b\x04\x10\x05B*Z(github.com/dropz/dropz/internal/protocolb\x06proto3"
 
 var (
 	file_video_proto_rawDescOnce sync.Once

@@ -101,7 +101,7 @@ type Coordinator struct {
 	previewAttempt map[string]time.Time
 	// Preview transcoder, swappable so tests run without ffmpeg
 	transcode func(ctx context.Context, src, dst string) error
-	// In-flight library preview transcodes, keyed by source path
+	// In-flight library previews, keyed by output path
 	previewGen   map[string]*previewGen
 	mutex        sync.RWMutex
 	notifier     func()

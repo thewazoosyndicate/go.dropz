@@ -36,7 +36,24 @@ type CameraStatus struct {
 	// InPairingMode mirrors the camera-side pairing UI flag from BLE
 	// advertising data; ephemeral, valid only while the camera is seen.
 	InPairingMode bool `json:"in_pairing_mode,omitempty"`
+	// ReadyAt is when a camera that may have just booted can be contacted.
+	ReadyAt time.Time `json:"ready_at,omitzero"`
 }
+
+// StartingFor is how long to leave the camera alone; 0 when it is ready.
+func (s CameraStatus) StartingFor() time.Duration {
+	return max(time.Until(s.ReadyAt), 0)
+}
+
+// SDCardRemoved is the value of status 33 without a card.
+const SDCardRemoved = 2
+
+// BondRefusedAborts is the number of refused connects that means the camera
+// no longer takes the stored pairing.
+const BondRefusedAborts = 3
+
+// BondRefused reports a pairing that only a new one can replace.
+func (m CameraMetadata) BondRefused() bool { return m.ConnectAborts >= BondRefusedAborts }
 
 // CameraMetadata represents technical details about a camera
 type CameraMetadata struct {

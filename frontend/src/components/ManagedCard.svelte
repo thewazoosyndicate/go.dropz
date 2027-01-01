@@ -33,11 +33,27 @@
   let active = $derived(getActiveSyncEntry());
   let activeName = $derived(active ? displayName(findDeviceById(active.cameraId)) : '');
 
+  let now = $state(Date.now());
+  let startingMs = $derived(Math.max(0, (device.readyAt?.getTime() ?? 0) - now));
+  $effect(() => {
+    if (!device.readyAt) return;
+    now = Date.now();
+    if (device.readyAt <= now) return;
+    const timer = setInterval(() => {
+      now = Date.now();
+      if (device.readyAt <= now) clearInterval(timer);
+    }, 1000);
+    return () => clearInterval(timer);
+  });
+  let startsIn = $derived(startingMs > 60000 ? `${Math.ceil(startingMs / 60000)} min` : `${Math.ceil(startingMs / 1000)} s`);
+
   // One state at a time, most urgent first
   let state = $derived.by(() => {
     if (!device.isReachable) return 'away';
     if (device.isPairing) return 'pairing';
     if (syncEntry?.startedAt) return 'syncing';
+    if (device.pairingRefused) return 'refused';
+    if (startingMs > 0) return 'starting';
     if (inQueue) return 'queued';
     if (device.lastSyncError) return 'failed';
     if (device.newMediaCount > 0) return 'new';
@@ -52,6 +68,8 @@
     queued: { tone: 'idle', label: 'Queued' },
     syncing: { tone: 'busy', label: 'Syncing' },
     failed: { tone: 'error', label: 'Failed' },
+    refused: { tone: 'error', label: 'Pair again' },
+    starting: { tone: 'busy', label: 'Starting' },
     away: { tone: 'idle', label: 'Away' },
     pairing: { tone: 'busy', label: 'Pairing' },
   };
@@ -226,6 +244,16 @@
           <span class="detail">{syncEntry.currentOperation || 'Preparing...'}</span>
         {/if}
       </div>
+    {:else if state === 'refused'}
+      <div class="block error">
+        <div class="headline"><i class="fas fa-link-slash" aria-hidden="true"></i> The camera refuses the pairing</div>
+        <span class="detail">Open the pairing screen on the camera. Dropz pairs again on its own.</span>
+      </div>
+    {:else if state === 'starting'}
+      <div class="block idle">
+        <div class="headline"><i class="fas fa-hourglass-half" aria-hidden="true"></i> Checks for new clips in {startsIn}</div>
+        <span class="detail">This model needs a few minutes after it is switched on.{#if inQueue} Its sync starts then.{/if}</span>
+      </div>
     {:else if state === 'queued'}
       <div class="block idle">
         <div class="headline"><i class="fas fa-clock" aria-hidden="true"></i> {queuePosition === 1 ? 'Next in line' : `In line, #${queuePosition}`}</div>
@@ -288,10 +316,20 @@
     {#if state === 'syncing'}
       <Button variant="danger-outline" grow onclick={() => cancelSync(device.id)}>Cancel</Button>
       <Button icon="fa-wave-square" grow onclick={() => openActivity(device.id)}>Details</Button>
+    {:else if state === 'starting'}
+      {#if inQueue}
+        <Button grow onclick={() => cancelSync(device.id)}>Remove from queue</Button>
+      {:else}
+        <Button grow onclick={() => addToSyncQueue(device.id)}>Sync when ready</Button>
+      {/if}
+      <Button icon="fa-photo-film" title="Browse media" onclick={() => openLibrary(device.id)} disabled={!device.id} />
     {:else if state === 'queued'}
       <Button grow onclick={() => cancelSync(device.id)}>Remove from queue</Button>
       <Button icon="fa-photo-film" title="Browse media" onclick={() => openLibrary(device.id)} disabled={!device.id} />
       <Button icon="fa-sliders-h" title="Camera settings" onclick={handleSettings} />
+    {:else if state === 'refused'}
+      <Button grow onclick={() => openActivity(device.id)}>What happened</Button>
+      <Button icon="fa-rotate" title="Try again" onclick={() => addToSyncQueue(device.id)} />
     {:else if state === 'failed'}
       <Button variant="primary" icon="fa-rotate" grow onclick={() => addToSyncQueue(device.id)}>Retry now</Button>
       <Button grow onclick={() => openActivity(device.id)}>What happened</Button>
@@ -335,8 +373,8 @@
   /* Border color means state only */
   .state-ok { border-left-color: var(--state-ok); }
   .state-new { border-left-color: var(--state-info); }
-  .state-syncing, .state-pairing { border-left-color: var(--state-busy); }
-  .state-failed { border-left-color: var(--state-error); }
+  .state-syncing, .state-pairing, .state-starting { border-left-color: var(--state-busy); }
+  .state-failed, .state-refused { border-left-color: var(--state-error); }
   .state-away { opacity: 0.7; }
 
   .card-header { display: flex; flex-direction: column; gap: 2px; }

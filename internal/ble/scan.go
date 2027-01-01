@@ -256,7 +256,10 @@ func (m *Manager) addDiscoveredDevice(result bluetooth.ScanResult, adv AdvInfo) 
 			"processor_on", adv.ProcessorOn, "pairing_mode", adv.PairingMode,
 			"wifi_ap_on", adv.WiFiAPOn, "new_media", adv.NewMedia, "adv_valid", adv.Valid)
 	}
+	device.Booted = false
 	if adv.Valid {
+		device.Booted = device.AdvParsed && !device.ProcessorOn && adv.ProcessorOn && !device.linked
+		device.linked = false
 		// Processor state flips are the interesting transition: a camera that
 		// stops answering connects while still advertising has almost always
 		// just powered its processor down. Debug, not Info: it flips twice

@@ -21,11 +21,10 @@ var errAlreadyConnected = errors.New("device already connected")
 // Aliased from model so the gRPC layer can map it without importing ble.
 var ErrBluetoothUnavailable = model.ErrBluetoothUnavailable
 
-// ErrBondRejected marks repeated link aborts against a camera that is still
-// advertising: the camera is not serving our stored bond right now. On
-// HERO13 that is the post-boot window of a busy bond store, not a lost
-// bond, so callers must never forget the bond over it: forget + re-pair
-// grows the camera's bond store until that window swallows every connect.
+// ErrBondRejected marks a camera that hangs up over the stored bond. On a
+// HERO13 the bond may still be good (see BondSettleTime), so callers must not
+// forget it on their own: each new pairing fills the camera's bond store, which
+// is what causes the refusals. Only a camera on its pairing screen gets a new one.
 var ErrBondRejected = errors.New("camera refused the stored BLE bond")
 
 // ErrNoAnswer marks a camera that never came up on Bluetooth: off, away, or
@@ -48,8 +47,7 @@ var errDroppedMidSetup = errors.New("connection dropped during setup")
 var errConnectRefused = errors.New("camera refused the connection")
 
 const (
-	bondRejectAbortThreshold = 3               // whole connect calls, not attempts
-	bondRejectSeenWindow     = 2 * time.Minute // camera must still be advertising
+	bondRejectSeenWindow = 2 * time.Minute // camera must still be advertising
 )
 
 const (
@@ -71,6 +69,7 @@ type conn struct {
 	wideIDs atomic.Bool
 	chars   map[string]bluetooth.DeviceCharacteristic
 	tracker *tlv.ResponseTracker
+	gone    chan struct{} // closed once the connection is dropped
 	// Run at teardown: BlueZ keeps a subscription across reconnects, and a
 	// leaked one delivers every notification twice.
 	unsubscribe []func()
@@ -294,6 +293,7 @@ func (m *Manager) newConn(macAddress string, device *bluetooth.Device) *conn {
 		device:  device,
 		chars:   make(map[string]bluetooth.DeviceCharacteristic),
 		tracker: tlv.NewResponseTracker(),
+		gone:    make(chan struct{}),
 	}
 	m.mutex.RLock()
 	if dev, ok := m.discoveredDevices[macAddress]; ok {

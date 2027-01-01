@@ -269,8 +269,8 @@ func TestPerformCameraSyncBondRejectedKeepsPairing(t *testing.T) {
 	if !cs.Status.IsPaired {
 		t.Error("bond rejection must keep the paired flag")
 	}
-	if !strings.Contains(cs.Status.LastSyncError, "not ready") {
-		t.Errorf("lastSyncError = %q, want not-ready message", cs.Status.LastSyncError)
+	if cs.Status.LastSyncError != RefusedMessage {
+		t.Errorf("lastSyncError = %q", cs.Status.LastSyncError)
 	}
 	if fw.factoryCalls.Load() != 0 {
 		t.Error("no WiFi cycle on a failed connect")
@@ -647,5 +647,47 @@ func TestSyncCountsWhatOnlyTheCameraHas(t *testing.T) {
 	if cs.Metadata.OnlyOnCameraFiles != 1 || cs.Metadata.OnlyOnCameraBytes != 7 {
 		t.Errorf("left on camera = %d files, %d bytes, want 1 and 7",
 			cs.Metadata.OnlyOnCameraFiles, cs.Metadata.OnlyOnCameraBytes)
+	}
+}
+
+func TestNoCardIsSaidBeforeTheWiFi(t *testing.T) {
+	c, fb, fw, task := newFlowCoordinator(t)
+	fb.statuses = map[byte][]byte{ble.StatusSDCardStatus: {model.SDCardRemoved}}
+	c.syncSem <- struct{}{}
+	c.PerformCameraSync(task)
+	cs, _ := c.db.GetCameraByID("cam1")
+	if cs.Status.LastSyncError != NoCardMessage || fw.factoryCalls.Load() != 0 {
+		t.Errorf("error = %q, WiFi used %d times", cs.Status.LastSyncError, fw.factoryCalls.Load())
+	}
+	if !c.RequestAutoSync("cam1") {
+		t.Error("a backoff would hold back the sync once the card is in")
+	}
+}
+
+func TestStartingCameraWaitsInTheQueue(t *testing.T) {
+	c, _, _, task := newFlowCoordinator(t)
+	c.releaseTask(task)
+	_ = c.db.AddSyncQueueEntry(entry("cam1"))
+	ready := func(at time.Time) {
+		_ = c.db.UpdateCameraByID("cam1", func(cs *model.CameraWithState) { cs.Status.ReadyAt = at })
+	}
+	ready(time.Now().Add(time.Minute))
+	if _, ok := c.tryClaimCamera("cam1"); ok || c.Waiting("cam1") {
+		t.Error("contacted while it may still be starting")
+	}
+	ready(time.Now())
+	if _, ok := c.tryClaimCamera("cam1"); !ok {
+		t.Error("its request was lost")
+	}
+}
+
+func TestReturnEndsTheBackoff(t *testing.T) {
+	c, _, _, _ := newFlowCoordinator(t)
+	for range 4 {
+		c.scheduleRetry("cam1")
+	}
+	c.RetryNow("cam1")
+	if r := c.retries["cam1"]; r.failures != 0 || time.Until(r.next) > 0 {
+		t.Errorf("still waits %v after %d failures", time.Until(r.next), r.failures)
 	}
 }

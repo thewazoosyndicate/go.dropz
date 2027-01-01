@@ -1697,7 +1697,9 @@ inPairingMode: jspb.Message.getBooleanFieldWithDefault(msg, 10, false),
 previewEnabled: jspb.Message.getBooleanFieldWithDefault(msg, 11, false),
 newMediaCount: jspb.Message.getFieldWithDefault(msg, 12, 0),
 onlyOnCameraCount: jspb.Message.getFieldWithDefault(msg, 13, 0),
-onlyOnCameraBytes: jspb.Message.getFieldWithDefault(msg, 14, 0)
+onlyOnCameraBytes: jspb.Message.getFieldWithDefault(msg, 14, 0),
+pairingRefused: jspb.Message.getBooleanFieldWithDefault(msg, 15, false),
+readyAt: (f = msg.getReadyAt()) && google_protobuf_timestamp_pb.Timestamp.toObject(includeInstance, f)
   };
 
   if (includeInstance) {
@@ -1791,6 +1793,15 @@ proto.dropz.CameraStatus.deserializeBinaryFromReader = function(msg, reader) {
     case 14:
       var value = /** @type {number} */ (reader.readInt64());
       msg.setOnlyOnCameraBytes(value);
+      break;
+    case 15:
+      var value = /** @type {boolean} */ (reader.readBool());
+      msg.setPairingRefused(value);
+      break;
+    case 16:
+      var value = new google_protobuf_timestamp_pb.Timestamp;
+      reader.readMessage(value,google_protobuf_timestamp_pb.Timestamp.deserializeBinaryFromReader);
+      msg.setReadyAt(value);
       break;
     default:
       reader.skipField();
@@ -1919,6 +1930,21 @@ proto.dropz.CameraStatus.serializeBinaryToWriter = function(message, writer) {
     writer.writeInt64(
       14,
       f
+    );
+  }
+  f = message.getPairingRefused();
+  if (f) {
+    writer.writeBool(
+      15,
+      f
+    );
+  }
+  f = message.getReadyAt();
+  if (f != null) {
+    writer.writeMessage(
+      16,
+      f,
+      google_protobuf_timestamp_pb.Timestamp.serializeBinaryToWriter
     );
   }
 };
@@ -2211,6 +2237,61 @@ proto.dropz.CameraStatus.prototype.getOnlyOnCameraBytes = function() {
  */
 proto.dropz.CameraStatus.prototype.setOnlyOnCameraBytes = function(value) {
   return jspb.Message.setProto3IntField(this, 14, value);
+};
+
+
+/**
+ * optional bool pairing_refused = 15;
+ * @return {boolean}
+ */
+proto.dropz.CameraStatus.prototype.getPairingRefused = function() {
+  return /** @type {boolean} */ (jspb.Message.getBooleanFieldWithDefault(this, 15, false));
+};
+
+
+/**
+ * @param {boolean} value
+ * @return {!proto.dropz.CameraStatus} returns this
+ */
+proto.dropz.CameraStatus.prototype.setPairingRefused = function(value) {
+  return jspb.Message.setProto3BooleanField(this, 15, value);
+};
+
+
+/**
+ * optional google.protobuf.Timestamp ready_at = 16;
+ * @return {?proto.google.protobuf.Timestamp}
+ */
+proto.dropz.CameraStatus.prototype.getReadyAt = function() {
+  return /** @type{?proto.google.protobuf.Timestamp} */ (
+    jspb.Message.getWrapperField(this, google_protobuf_timestamp_pb.Timestamp, 16));
+};
+
+
+/**
+ * @param {?proto.google.protobuf.Timestamp|undefined} value
+ * @return {!proto.dropz.CameraStatus} returns this
+*/
+proto.dropz.CameraStatus.prototype.setReadyAt = function(value) {
+  return jspb.Message.setWrapperField(this, 16, value);
+};
+
+
+/**
+ * Clears the message field making it undefined.
+ * @return {!proto.dropz.CameraStatus} returns this
+ */
+proto.dropz.CameraStatus.prototype.clearReadyAt = function() {
+  return this.setReadyAt(undefined);
+};
+
+
+/**
+ * Returns whether this field is set.
+ * @return {boolean}
+ */
+proto.dropz.CameraStatus.prototype.hasReadyAt = function() {
+  return jspb.Message.getField(this, 16) != null;
 };
 
 

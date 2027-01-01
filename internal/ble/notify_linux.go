@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/godbus/dbus/v5"
 	"tinygo.org/x/bluetooth"
@@ -27,6 +28,8 @@ type notifyBus struct {
 	bus    *dbus.Conn
 	routes map[dbus.ObjectPath]func([]byte)
 	links  map[dbus.ObjectPath]func() // run once the device is disconnected
+	// Why each link ended last, from BlueZ 5.83 on
+	reasons map[dbus.ObjectPath]string
 }
 
 // notify calls receive with each value the characteristic sends, in order,
@@ -65,6 +68,34 @@ func (m *Manager) watchLink(macAddress string, c *conn) (stop func()) {
 	return func() { notifications.watch(path, nil) }
 }
 
+// forgetDropReason also opens the bus, so that a link lost while it is still
+// being made has its reason heard.
+func forgetDropReason(macAddress string) {
+	if _, err := notifications.open(); err != nil {
+		return
+	}
+	notifications.mu.Lock()
+	defer notifications.mu.Unlock()
+	delete(notifications.reasons, bluezDevicePath(macAddress))
+}
+
+func dropReason(macAddress string) string {
+	notifications.mu.Lock()
+	defer notifications.mu.Unlock()
+	return notifications.reasons[bluezDevicePath(macAddress)]
+}
+
+func droppedOverBond(macAddress string) bool {
+	// The failed connect comes over the driver's bus, and may be first
+	for range 10 {
+		if reason := dropReason(macAddress); reason != "" {
+			return reason == "Authentication"
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	return false
+}
+
 func (n *notifyBus) watch(path dbus.ObjectPath, lost func()) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
@@ -95,11 +126,16 @@ func (n *notifyBus) open() (*dbus.Conn, error) {
 			return nil, err
 		}
 	}
+	if err := bus.AddMatchSignal(dbus.WithMatchInterface(bluezDevice), dbus.WithMatchMember("Disconnected")); err != nil {
+		_ = bus.Close()
+		return nil, err
+	}
 	signals := make(chan *dbus.Signal, 64)
 	bus.Signal(signals)
 	n.bus = bus
 	n.routes = make(map[dbus.ObjectPath]func([]byte))
 	n.links = make(map[dbus.ObjectPath]func())
+	n.reasons = make(map[dbus.ObjectPath]string)
 	go n.deliver(signals)
 	return bus, nil
 }
@@ -116,6 +152,14 @@ func (n *notifyBus) route(path dbus.ObjectPath, receive func([]byte)) {
 
 func (n *notifyBus) deliver(signals <-chan *dbus.Signal) {
 	for signal := range signals {
+		// BlueZ sends it before Connected changes, so linkLost can read it
+		if signal.Name == bluezDevice+".Disconnected" && len(signal.Body) > 0 {
+			reason, _ := signal.Body[0].(string)
+			n.mu.Lock()
+			n.reasons[signal.Path] = strings.TrimPrefix(reason, "org.bluez.Reason.")
+			n.mu.Unlock()
+			continue
+		}
 		if connected, ok := changedProperty(signal, bluezDevice, "Connected").(bool); ok && !connected {
 			n.mu.Lock()
 			lost := n.links[signal.Path]

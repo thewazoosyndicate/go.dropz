@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/dropz/dropz/internal/ble/tlv"
+	"github.com/dropz/dropz/internal/model"
 	"tinygo.org/x/bluetooth"
 )
 
@@ -197,6 +198,9 @@ func (m *Manager) connectGATTBlocking(macAddress string, profile gattProfile, h 
 		var linked bool
 		linked, err = m.connectOnce(macAddress, addr, profile, start)
 		everLinked = everLinked || linked
+		if err != nil && m.bondRefused(macAddress, err) {
+			err = fmt.Errorf("%w: %w", ErrBondRejected, err)
+		}
 		if err == nil {
 			// The caller is gone and released its session: handing back a
 			// live connection now would leak it.
@@ -221,12 +225,14 @@ func (m *Manager) connectGATTBlocking(macAddress string, profile gattProfile, h 
 
 // final reports a failure that asking again would only make slower.
 func final(err error) bool {
-	return errors.Is(err, ErrNoAnswer) || errors.Is(err, ErrBluetoothUnavailable) || errors.Is(err, errBondNotAccepted)
+	return errors.Is(err, ErrNoAnswer) || errors.Is(err, ErrBluetoothUnavailable) ||
+		errors.Is(err, errBondNotAccepted) || errors.Is(err, ErrBondRejected)
 }
 
 // connectOnce goes from no link to a subscribed one, or leaves nothing behind.
 // linked reports whether the camera answered at all.
 func (m *Manager) connectOnce(macAddress string, addr bluetooth.Address, profile gattProfile, start time.Time) (linked bool, err error) {
+	forgetDropReason(macAddress)
 	device, err := m.dial(macAddress, addr)
 	if err != nil {
 		return false, err
@@ -236,6 +242,9 @@ func (m *Manager) connectOnce(macAddress string, addr bluetooth.Address, profile
 	c := m.newConn(macAddress, &device)
 	m.mutex.Lock()
 	m.conns[macAddress] = c
+	if dev := m.discoveredDevices[macAddress]; dev != nil {
+		dev.linked = true
+	}
 	m.mutex.Unlock()
 	defer func() {
 		if err != nil {
@@ -253,7 +262,7 @@ func (m *Manager) connectOnce(macAddress string, addr bluetooth.Address, profile
 	}
 	time.Sleep(PostConnectDelay)
 
-	services, err := device.DiscoverServices(nil)
+	services, err := discoverServices(device, c.gone)
 	m.log.Debug("Service discovery result", "ble_addr", macAddress, "services", len(services), "err", err, "elapsed", time.Since(start))
 	if err != nil {
 		return true, fmt.Errorf("service discovery failed: %w", err)
@@ -262,6 +271,40 @@ func (m *Manager) connectOnce(macAddress string, addr bluetooth.Address, profile
 		return true, errors.New("camera listed no services")
 	}
 	return true, m.discoverCharacteristics(macAddress, c, services, profile, start)
+}
+
+// discoverServices stops when the camera hangs up; the driver alone would wait
+// out its 10 seconds.
+func discoverServices(device bluetooth.Device, gone <-chan struct{}) ([]bluetooth.DeviceService, error) {
+	type result struct {
+		services []bluetooth.DeviceService
+		err      error
+	}
+	done := make(chan result, 1)
+	go func() {
+		services, err := device.DiscoverServices(nil)
+		done <- result{services, err}
+	}()
+	select {
+	case r := <-done:
+		return r.services, r.err
+	case <-gone:
+		return nil, errDroppedMidSetup
+	}
+}
+
+// bondRefused reports that encrypting with the stored bond is what ended the
+// link, and remembers it: until a new pairing or a working connect.
+func (m *Manager) bondRefused(macAddress string, err error) bool {
+	if !errors.Is(err, errDroppedMidSetup) && !isConnectAbort(err) {
+		return false
+	}
+	if !droppedOverBond(macAddress) {
+		return false
+	}
+	count, _ := m.currentAborts(macAddress)
+	m.saveConnectAborts(macAddress, max(count+1, model.BondRefusedAborts))
+	return true
 }
 
 // dial opens the link, giving up on a silent camera after silentAfter: BlueZ
@@ -315,7 +358,7 @@ func (m *Manager) connectFailure(macAddress string, lastErr error) error {
 		return failure
 	}
 
-	if aborts := m.bumpConnectAborts(macAddress); aborts >= bondRejectAbortThreshold {
+	if aborts := m.bumpConnectAborts(macAddress); aborts >= model.BondRefusedAborts {
 		return fmt.Errorf("%d consecutive aborted connects while advertising: %w", aborts, ErrBondRejected)
 	}
 	return failure
@@ -344,17 +387,21 @@ func (m *Manager) currentAborts(macAddress string) (int, func(string, int)) {
 // bumpConnectAborts records one more fully-aborted connect and returns the
 // running total, persisting it so restarts no longer reset the evidence.
 func (m *Manager) bumpConnectAborts(macAddress string) int {
-	count, save := m.currentAborts(macAddress)
+	count, _ := m.currentAborts(macAddress)
 	count++
+	m.saveConnectAborts(macAddress, count)
+	return count
+}
 
+func (m *Manager) saveConnectAborts(macAddress string, count int) {
 	m.mutex.Lock()
 	m.connectAborts[macAddress] = count
+	save := m.abortsSave
 	m.mutex.Unlock()
 
 	if save != nil {
 		save(macAddress, count)
 	}
-	return count
 }
 
 // resetConnectAborts clears the bond-loss counter after a working connect.
@@ -458,6 +505,7 @@ func (m *Manager) dropConn(macAddress string) *conn {
 	m.mutex.Unlock()
 
 	if c != nil {
+		close(c.gone)
 		c.tracker.FailPending()
 		// Nothing appends anymore: updateConn refuses a dropped conn
 		for _, stop := range c.unsubscribe {
@@ -471,7 +519,7 @@ func (m *Manager) dropConn(macAddress string) *conn {
 // again instead of talking to nobody.
 func (m *Manager) linkLost(macAddress string, c *conn) {
 	if m.getConn(macAddress) == c {
-		m.log.Info("Camera dropped BLE link", "ble_addr", macAddress)
+		m.log.Info("Camera dropped BLE link", "ble_addr", macAddress, "reason", dropReason(macAddress))
 		m.dropConn(macAddress)
 	}
 }
@@ -698,9 +746,9 @@ func (m *Manager) ConnectForPairing(macAddress string) (err error) {
 	if skipFinish {
 		m.log.Warn("Pairing finish skipped by diagnostic switch", "ble_addr", macAddress)
 	} else if err := m.SendPairingFinish(macAddress); err != nil {
-		m.log.Debug("Pairing finish not accepted", "ble_addr", macAddress, "err", err)
+		m.log.Info("Pairing finish not accepted, normal up to HERO12", "ble_addr", macAddress, "err", err)
 	} else {
-		m.log.Debug("Pairing finish acknowledged", "ble_addr", macAddress)
+		m.log.Info("Pairing finish acknowledged", "ble_addr", macAddress)
 	}
 
 	// Read WiFi credentials (now accessible after D-Bus bonding)

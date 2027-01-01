@@ -54,6 +54,9 @@ func (m *GoProManager) settingsSession(cameraID string, op func(bleAddress strin
 	if cs.Status.IsSyncing {
 		return fmt.Errorf("camera %s is syncing", cs.Camera.Name)
 	}
+	if wait := cs.Status.StartingFor(); wait > 0 {
+		return fmt.Errorf("the camera may still be starting, try again in %s", wait.Round(time.Second))
+	}
 	bleAddress := cs.Camera.BLEAddress
 
 	// Wait out a short holder (status check); fail if one keeps it (sync).

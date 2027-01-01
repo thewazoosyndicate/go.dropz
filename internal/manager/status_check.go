@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/dropz/dropz/internal/ble"
+	"github.com/dropz/dropz/internal/manager/syncer"
 	"github.com/dropz/dropz/internal/model"
 )
 
@@ -18,9 +19,12 @@ const (
 	statusRetryMax   = 3
 )
 
-// notReadyMessage is the only camera error a status check sets, so the next
-// good one may clear it without hiding a failed sync.
-const notReadyMessage = "Camera not ready, will retry"
+// The camera errors a status check sets, so the next good one may clear them
+// without hiding a failed sync.
+const (
+	refusedMessage = syncer.RefusedMessage
+	noCardMessage  = syncer.NoCardMessage
+)
 
 // spaceChangeKB is the free-space change that counts as media when the
 // file counts do not move.
@@ -74,6 +78,9 @@ func (m *GoProManager) checkSingleCameraStatusByID(cameraID string) bool {
 	if !cs.Status.IsReachable || cs.Status.IsSyncing || cs.Status.IsPairing {
 		return true
 	}
+	if cs.Status.StartingFor() > 0 {
+		return true
+	}
 	if m.db.IsCameraSyncPaused(cameraID) {
 		m.log.Debug("Status check skipped, group paused", cs.LogAttrs()...)
 		return true
@@ -91,16 +98,12 @@ func (m *GoProManager) checkSingleCameraStatusByID(cameraID string) bool {
 
 	if err := m.ble.ConnectForStatusCheck(bleAddress); err != nil {
 		if errors.Is(err, ble.ErrBondRejected) {
-			// HERO13 post-boot window: the bond is healthy, the camera is
-			// not serving it yet. Forgetting it here forced a re-pair and
-			// grew the camera's bond store, which is what caused the
-			// rejections in the first place. Retry on the next tick.
-			m.log.Warn("Camera refused stored bond, will retry", cs.LogAttrs()...)
-			if cs.Status.LastSyncError == "" {
-				_ = m.db.SetLastSyncErrorByID(cs.Camera.ID, notReadyMessage)
-				m.notify()
-			}
-			return false
+			// The next tick is soon enough: asking a HERO13 again at once
+			// cannot help, see ble.BondSettleTime.
+			m.log.Warn("Camera refused stored bond, will retry", append(cs.LogAttrs(), "err", err)...)
+			_ = m.db.SetLastSyncErrorByID(cs.Camera.ID, refusedMessage)
+			m.notify()
+			return true
 		}
 		m.log.Debug("Status check connect failed", append(cs.LogAttrs(), "err", err)...)
 		return false
@@ -124,7 +127,7 @@ func (m *GoProManager) checkSingleCameraStatusByID(cameraID string) bool {
 		return false
 	}
 
-	if cs.Status.LastSyncError == notReadyMessage {
+	if cs.Status.LastSyncError == refusedMessage {
 		_ = m.db.SetLastSyncErrorByID(cameraID, "")
 	}
 
@@ -246,6 +249,14 @@ func (m *GoProManager) processStatusResults(cs *model.CameraWithState, statuses 
 
 	m.log.Debug("Status check result", append(cs.LogAttrs(),
 		"battery", newBattery, "photos", newPhotos, "videos", newVideos, "sd", newSDStatus, "remaining_kb", newRemainingKB)...)
+
+	if newSDStatus == model.SDCardRemoved {
+		// Its empty counts would look like a change worth a sync
+		maySync = false
+		_ = m.db.SetLastSyncErrorByID(cs.Camera.ID, noCardMessage)
+	} else if newSDStatus != 255 && cs.Status.LastSyncError == noCardMessage {
+		_ = m.db.SetLastSyncErrorByID(cs.Camera.ID, "")
+	}
 
 	everSynced := !cs.Status.LastSynced.IsZero()
 	if !maySync || !hasNewMedia(cs.Metadata, everSynced, newPhotos, newVideos, newRemainingKB) || !m.syncCoordinator.RequestAutoSync(cs.Camera.ID) {

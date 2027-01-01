@@ -186,7 +186,7 @@ func NewGoProManager(dbPath, destinationDir string, log *slog.Logger, logLevel *
 	// so nothing is adopted silently.
 	manager.discoveryProcessor.SetOnPairingModeDetected(func(cameraID string) {
 		cs, ok := db.GetCameraByID(cameraID)
-		if !ok || !cs.Status.IsManaged || cs.Status.IsPaired || cs.Status.IsPairing {
+		if !ok || !cs.Status.IsManaged || cs.Status.IsPairing || (cs.Status.IsPaired && !cs.Metadata.BondRefused()) {
 			return
 		}
 		go func() {
@@ -212,6 +212,7 @@ func NewGoProManager(dbPath, destinationDir string, log *slog.Logger, logLevel *
 
 	// Trigger BLE status check when a managed camera reappears
 	manager.discoveryProcessor.SetOnCameraReappeared(func(cameraID string, wasGoneFor time.Duration) {
+		manager.syncCoordinator.RetryNow(cameraID)
 		// A status check first would cost the waiting sync its own connection
 		if manager.syncCoordinator.Waiting(cameraID) {
 			manager.syncCoordinator.Wake()
@@ -224,11 +225,13 @@ func NewGoProManager(dbPath, destinationDir string, log *slog.Logger, logLevel *
 		if !ok || cam.CameraState.Status.IsSyncing {
 			return
 		}
-		select {
-		case manager.statusCheckRequest <- cameraID:
-		default:
-			mlog.Debug("Status check request dropped, queue full", cam.CameraState.LogAttrs()...)
-		}
+		time.AfterFunc(cam.CameraState.Status.StartingFor(), func() {
+			select {
+			case manager.statusCheckRequest <- cameraID:
+			default:
+				mlog.Debug("Status check request dropped, queue full", cam.CameraState.LogAttrs()...)
+			}
+		})
 	})
 
 	return manager, nil
@@ -304,7 +307,7 @@ func (m *GoProManager) ManageCamera(cameraID string) (*model.ManagedCamera, erro
 	// Managing a camera is explicit user intent: complete it with pairing,
 	// no config gate. PairCamera reuses an existing OS bond without a new
 	// key exchange, so this never grows the camera's bond store.
-	if !cs.Status.IsPaired {
+	if !cs.Status.IsPaired || (cs.Metadata.BondRefused() && cs.Status.InPairingMode) {
 		m.log.Debug("Starting pairing for newly managed camera", cs.LogAttrs()...)
 		// Async so the gRPC handler doesn't block behind pairingMu for 30s+
 		go func() {

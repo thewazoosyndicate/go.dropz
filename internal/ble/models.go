@@ -2,6 +2,7 @@ package ble
 
 import (
 	"fmt"
+	"time"
 
 	"google.golang.org/protobuf/encoding/protowire"
 )
@@ -12,6 +13,7 @@ const (
 	modelHero9       = 55
 	modelHero10      = 57
 	modelMax2        = 64
+	modelHero13      = 65
 	modelMission1Pro = 69
 	modelLitHero     = 70
 	modelMission1    = 71
@@ -27,6 +29,16 @@ var narrowModels = map[int]bool{55: true, 57: true, 58: true, 60: true, 62: true
 // 0 is a camera whose model is not known yet.
 func SleepNeedsReconnect(modelID int) bool {
 	return modelID != modelLitHero && (modelID == 0 || modelID >= modelMax2)
+}
+
+// BondSettleTime is how long a camera that just booted must be left alone.
+// A HERO13 that knows many devices loads its pairings for about 2.5 minutes.
+// A connect before that fails, and so does every later one until it reboots.
+func BondSettleTime(modelID int) time.Duration {
+	if modelID == modelHero13 {
+		return 3 * time.Minute
+	}
+	return 0
 }
 
 func hasSleepCommand(modelID int) bool { return modelID != modelLitHero }

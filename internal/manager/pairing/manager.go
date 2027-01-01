@@ -22,6 +22,7 @@ var errNoCredentials = errors.New("the camera did not share its WiFi password, o
 type bleClient interface {
 	AcquireSession(macAddress string, timeout time.Duration) (func(), error)
 	ConnectForPairing(macAddress string) error
+	ForgetForPairing(macAddress string) error
 	DisconnectQuietly(macAddress string) error
 }
 
@@ -71,7 +72,7 @@ func (pm *Manager) PairCamera(cameraID string) (*model.ManagedCamera, error) {
 	defer release()
 
 	bleErr := pm.bleOperation(ctx, func() error {
-		if err := pm.ble.ConnectForPairing(bleAddress); err != nil {
+		if err := pm.connect(cs); err != nil {
 			return fmt.Errorf("failed to connect: %w", err)
 		}
 
@@ -82,6 +83,10 @@ func (pm *Manager) PairCamera(cameraID string) (*model.ManagedCamera, error) {
 		isPaired := exists && cam.Camera.WiFiSSID != "" && cam.Camera.WiFiPassword != ""
 
 		_ = pm.db.SetCameraPairedByID(cameraID, isPaired)
+		_ = pm.db.UpdateCameraByID(cameraID, func(cs *model.CameraWithState) {
+			cs.Status.ReadyAt = time.Time{}
+			cs.Status.LastSyncError = ""
+		})
 		pm.notifier()
 
 		if err := pm.ble.DisconnectQuietly(bleAddress); err != nil {
@@ -114,4 +119,27 @@ func (pm *Manager) PairCamera(cameraID string) (*model.ManagedCamera, error) {
 
 	pm.log.Info("Pairing completed", cs.LogAttrs()...)
 	return managedCamera, nil
+}
+
+// connect replaces a stored bond the camera refuses. Only on its pairing
+// screen: elsewhere it would take no new one, and the old may still be good.
+func (pm *Manager) connect(cs *model.CameraWithState) error {
+	address := cs.Camera.BLEAddress
+	replace := func() error {
+		if err := pm.ble.ForgetForPairing(address); err != nil {
+			return err
+		}
+		return pm.ble.ConnectForPairing(address)
+	}
+	if !cs.Status.InPairingMode {
+		return pm.ble.ConnectForPairing(address)
+	}
+	if cs.Metadata.BondRefused() {
+		return replace()
+	}
+	err := pm.ble.ConnectForPairing(address)
+	if errors.Is(err, ble.ErrBondRejected) {
+		return replace()
+	}
+	return err
 }

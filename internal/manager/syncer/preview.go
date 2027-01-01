@@ -120,6 +120,9 @@ func (c *Coordinator) ensurePreviewSession(camera *model.CameraWithState) (*prev
 	if _, busy := c.activeTasks[cameraID]; busy {
 		return nil, fmt.Errorf("%s is busy syncing", camera.Camera.Name)
 	}
+	if wait := camera.Status.StartingFor(); wait > 0 {
+		return nil, fmt.Errorf("%s may still be starting, try again in %s", camera.Camera.Name, wait.Round(time.Second))
+	}
 	// Previews are interactive; never queue behind a long sync.
 	select {
 	case c.syncSem <- struct{}{}:

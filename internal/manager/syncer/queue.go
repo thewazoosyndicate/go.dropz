@@ -259,6 +259,16 @@ func (c *Coordinator) scheduleRetry(cameraID string) {
 	c.log.Info("Sync will retry", "camera_id", cameraID, "failures", r.failures, "in", delay)
 }
 
+// RetryNow ends the backoff of a camera that is back: what made the last sync
+// fail has probably changed.
+func (c *Coordinator) RetryNow(cameraID string) {
+	c.mutex.Lock()
+	defer c.mutex.Unlock()
+	if _, backingOff := c.retries[cameraID]; backingOff {
+		c.retries[cameraID] = retryState{next: time.Now()}
+	}
+}
+
 func (c *Coordinator) clearRetry(cameraID string) {
 	c.mutex.Lock()
 	delete(c.retries, cameraID)
@@ -309,7 +319,7 @@ func (c *Coordinator) Waiting(cameraID string) bool {
 
 func (c *Coordinator) canStart(entry *model.SyncQueueEntry) bool {
 	camera, found := c.db.GetCameraByID(entry.CameraID)
-	return found && camera.InManagedPool() && camera.Status.IsReachable &&
+	return found && camera.InManagedPool() && camera.Status.IsReachable && camera.Status.StartingFor() == 0 &&
 		(entry.Priority >= SyncPriorityManual || c.autoSyncAllowed(entry.CameraID))
 }
 
@@ -379,6 +389,10 @@ func (c *Coordinator) tryClaimCamera(cameraID string) (*SyncTask, bool) {
 	}
 	if !camera.Status.IsReachable {
 		logging.Trace(c.log, "Camera not reachable, sync waits", "camera_id", cameraID)
+		return nil, false
+	}
+	if camera.Status.StartingFor() > 0 {
+		logging.Trace(c.log, "Camera may still be starting, sync waits", "camera_id", cameraID)
 		return nil, false
 	}
 

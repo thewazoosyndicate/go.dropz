@@ -65,6 +65,14 @@ type wifiClient interface {
 	DownloadLRV(ctx context.Context, cameraPath, outPath string) error
 }
 
+// Camera errors in words for the user, shared with the status check.
+const (
+	RefusedMessage = "The camera refuses the pairing"
+	NoCardMessage  = "No SD card in the camera"
+)
+
+var errNoCard = errors.New("no SD card")
+
 // SyncTask represents a camera sync task
 type SyncTask struct {
 	CameraID   string
@@ -336,22 +344,18 @@ func (c *Coordinator) PerformCameraSync(task *SyncTask) {
 			failMsg = detailed.msg
 		}
 		if errors.Is(err, ble.ErrBondRejected) {
-			// HERO13 post-boot window: the bond is healthy, the camera is
-			// not serving it yet. Never forget the bond here: forget plus
-			// re-pair grows the camera's bond store until that window
-			// swallows every connect.
-			failMsg = "Camera not ready, try again in a minute"
-			if task.isFull() {
-				failMsg = "Camera not ready, sync will retry"
-			}
-			c.log.Warn("Camera refused stored bond, sync deferred", camera.LogAttrs()...)
+			failMsg = RefusedMessage
 		}
 		c.updateProgress(task, failMsg, step.percent)
 		c.log.Error("Sync failed", append(camera.LogAttrs(), "step", step.label, "err", err)...)
 		c.setSyncError(task, failMsg)
 		run.session.FailedStep = step.label
 		run.finish(model.SyncOutcomeFailed, failMsg)
-		if task.isFull() {
+		switch {
+		case errors.Is(err, errNoCard):
+			// The status checks notice the card, sooner than a retry would
+			c.clearRetry(task.CameraID)
+		case task.isFull():
 			c.scheduleRetry(task.CameraID)
 		}
 		return
@@ -615,13 +619,17 @@ func statusValue64(statuses map[byte][]byte, id byte) (int64, bool) {
 	return n, n >= 0
 }
 
-// stepWaitIdle waits until the camera is neither busy nor encoding.
+// stepWaitIdle waits until the camera is neither busy nor encoding. Without a
+// card it stops here: the camera would answer the media list with a 404.
 func (c *Coordinator) stepWaitIdle(r *syncRun) error {
 	deadline := time.Now().Add(idleWaitTimeout)
 	for {
-		statuses, err := c.ble.QueryStatuses(r.bleAddress, []byte{ble.StatusSystemBusy, ble.StatusEncoding})
+		statuses, err := c.ble.QueryStatuses(r.bleAddress, []byte{ble.StatusSystemBusy, ble.StatusEncoding, ble.StatusSDCardStatus})
 		if err != nil {
 			return fmt.Errorf("busy query failed: %w", err)
+		}
+		if card := statuses[ble.StatusSDCardStatus]; len(card) > 0 && card[0] == model.SDCardRemoved {
+			return stepError{NoCardMessage, errNoCard}
 		}
 		if !ble.InUse(statuses) {
 			return nil

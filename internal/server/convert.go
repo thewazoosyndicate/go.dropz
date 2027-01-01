@@ -35,6 +35,8 @@ func toProtoCameraWithState(c *model.CameraWithState) *protocol.CameraWithState 
 			NewMediaCount:     c.NewMediaCount(),
 			OnlyOnCameraCount: c.Metadata.OnlyOnCameraFiles,
 			OnlyOnCameraBytes: c.Metadata.OnlyOnCameraBytes,
+			PairingRefused:    c.Metadata.BondRefused(),
+			ReadyAt:           timestamppb.New(c.Status.ReadyAt),
 		},
 		GroupId: c.GroupID,
 		Metadata: &protocol.CameraMetadata{

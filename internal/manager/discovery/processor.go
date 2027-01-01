@@ -135,6 +135,7 @@ func (p *Processor) updateExistingCamera(dbKey string, dev ble.Device) (visible 
 	wasUnreachable := false
 	enteredPairingMode := false
 	newMediaAppeared := false
+	readyChanged := false
 
 	// Only persist when identity fields change; RSSI, LastSeen,
 	// reachability, and the advertisement flags are ephemeral and would
@@ -175,11 +176,17 @@ func (p *Processor) updateExistingCamera(dbKey string, dev ble.Device) (visible 
 			cs.Status.IsReachable = true
 		}
 
+		if settle := ble.BondSettleTime(cs.Metadata.ModelID); settle > 0 && cs.Status.IsPaired && (wasUnreachable || dev.Booted) {
+			cs.Status.ReadyAt = time.Now().Add(settle)
+			p.log.Info("Camera may have just started, left alone", append(cs.LogAttrs(), "for", settle.String(), "booted", dev.Booted)...)
+			readyChanged = true
+		}
+
 		// Transition detection: fire callbacks once per flag rise
 		if dev.PairingMode && !cs.Status.InPairingMode {
 			enteredPairingMode = true
 		}
-		visible = durable || wasUnreachable || dev.PairingMode != cs.Status.InPairingMode ||
+		visible = durable || wasUnreachable || readyChanged || dev.PairingMode != cs.Status.InPairingMode ||
 			signalBars(dev.RSSI) != signalBars(cs.Camera.RSSI)
 		cs.Status.InPairingMode = dev.PairingMode
 

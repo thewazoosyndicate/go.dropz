@@ -89,6 +89,7 @@ real-capture test vector. When SDKs disagree, the spec + Kotlin vector win.
 | Readiness after connect | poll Get Hardware Info until success | ble_setup prescribes exactly this | conform |
 | Busy/encoding gating | sync waits for idle; Sleep skipped while busy/recording | spec: wait for System Busy (8) and Encoding (10) unset | conform (implemented 2026-08-23) |
 | HERO13+ reconnect-to-sleep (model >= 64) | workaround | not documented upstream | deviation kept: firmware quirk, documented in code |
+| HERO13 left alone for 3 minutes after it starts or returns | workaround | not documented upstream | deviation kept: a connect while it loads its pairings is refused, and every later one too until it reboots (bench 2026-08, field 2026-12) |
 
 ## WiFi / HTTP
 

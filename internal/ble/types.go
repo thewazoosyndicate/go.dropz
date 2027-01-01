@@ -27,6 +27,10 @@ type Device struct {
 	// AdvParsed records that a manufacturer payload was parsed at least once,
 	// so ProcessorOn == false means "processor down" rather than "unknown".
 	AdvParsed bool `json:"-"`
+	// Booted marks the first advertisement after the camera was switched on,
+	// by anyone but us.
+	Booted bool `json:"-"`
+	linked bool // we connected since the last advertisement
 }
 
 // Response represents a BLE response from the device

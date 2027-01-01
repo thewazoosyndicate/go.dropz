@@ -196,3 +196,28 @@ func TestStatusCheckRetriesAreBounded(t *testing.T) {
 		t.Fatal("an answer ends the retries")
 	}
 }
+
+func TestMissingCardIsReportedNotSynced(t *testing.T) {
+	m := newTestManager(t)
+	seedCamera(t, m, 0, 5, 1000*1024)
+	_ = m.db.UpdateCameraByID("cam1", func(cs *model.CameraWithState) { cs.Metadata.SyncedSpaceKB, cs.Metadata.SyncedNumVideos = 1000*1024, 5 })
+	cs, _ := m.db.GetCameraByID("cam1")
+	status := func(card byte, videos uint32) bool {
+		return m.processStatusResults(cs, map[byte][]byte{
+			ble.StatusNumTotalPhotos: be32(0), ble.StatusNumTotalVideos: be32(videos), ble.StatusSDCardStatus: {card},
+		}, true)
+	}
+	if status(model.SDCardRemoved, 0) {
+		t.Error("synced without a card")
+	}
+	cs, _ = m.db.GetCameraByID("cam1")
+	if cs.Status.LastSyncError != noCardMessage {
+		t.Errorf("error = %q", cs.Status.LastSyncError)
+	}
+	if !status(0, 6) {
+		t.Error("new clip on the returned card not synced")
+	}
+	if cs, _ = m.db.GetCameraByID("cam1"); cs.Status.LastSyncError != "" {
+		t.Errorf("error stays: %q", cs.Status.LastSyncError)
+	}
+}

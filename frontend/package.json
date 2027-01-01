@@ -1,6 +1,6 @@
 {
   "name": "dropz-electron",
-  "version": "0.10.1",
+  "version": "0.10.2",
   "description": "Sync clips from GoPro cameras",
   "main": "src/main.js",
   "desktopName": "dropz-electron.desktop",

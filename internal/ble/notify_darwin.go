@@ -12,3 +12,8 @@ func (m *Manager) notify(_ string, char bluetooth.DeviceCharacteristic, receive 
 
 // watchLink has nothing to add: the driver reports dropped links itself.
 func (m *Manager) watchLink(string, *conn) (stop func()) { return func() {} }
+
+// CoreBluetooth does not tell why a link ended.
+func forgetDropReason(string)     {}
+func dropReason(string) string    { return "" }
+func droppedOverBond(string) bool { return false }

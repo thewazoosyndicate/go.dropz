@@ -39,6 +39,10 @@ message CameraStatus {
   // because they are older than the days a sync covers or were deleted there
   int32 only_on_camera_count = 13;
   int64 only_on_camera_bytes = 14;
+  // Only a new pairing gets this camera back
+  bool pairing_refused = 15;
+  // A camera that may have just booted is left alone until then
+  google.protobuf.Timestamp ready_at = 16;
 }
 
 // Additional technical metadata about a camera

@@ -48,6 +48,8 @@ function processCamera(camera) {
       newMediaCount: status ? status.getNewMediaCount() : 0,
       onlyOnCameraCount: status ? status.getOnlyOnCameraCount() : 0,
       onlyOnCameraBytes: status ? status.getOnlyOnCameraBytes() : 0,
+      pairingRefused: status ? status.getPairingRefused() : false,
+      readyAt: status ? status.getReadyAt()?.toDate() : null,
     };
   } catch (error) {
     console.error('Error processing camera:', error);

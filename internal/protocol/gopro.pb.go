@@ -309,8 +309,12 @@ type CameraStatus struct {
 	// because they are older than the days a sync covers or were deleted there
 	OnlyOnCameraCount int32 `protobuf:"varint,13,opt,name=only_on_camera_count,json=onlyOnCameraCount,proto3" json:"only_on_camera_count,omitempty"`
 	OnlyOnCameraBytes int64 `protobuf:"varint,14,opt,name=only_on_camera_bytes,json=onlyOnCameraBytes,proto3" json:"only_on_camera_bytes,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	// Only a new pairing gets this camera back
+	PairingRefused bool `protobuf:"varint,15,opt,name=pairing_refused,json=pairingRefused,proto3" json:"pairing_refused,omitempty"`
+	// A camera that may have just booted is left alone until then
+	ReadyAt       *timestamppb.Timestamp `protobuf:"bytes,16,opt,name=ready_at,json=readyAt,proto3" json:"ready_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *CameraStatus) Reset() {
@@ -439,6 +443,20 @@ func (x *CameraStatus) GetOnlyOnCameraBytes() int64 {
 		return x.OnlyOnCameraBytes
 	}
 	return 0
+}
+
+func (x *CameraStatus) GetPairingRefused() bool {
+	if x != nil {
+		return x.PairingRefused
+	}
+	return false
+}
+
+func (x *CameraStatus) GetReadyAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ReadyAt
+	}
+	return nil
 }
 
 // Additional technical metadata about a camera
@@ -3915,7 +3933,7 @@ const file_gopro_proto_rawDesc = "" +
 	"bleAddress\x12\x1b\n" +
 	"\twifi_ssid\x18\x05 \x01(\tR\bwifiSsid\x12#\n" +
 	"\rwifi_password\x18\x06 \x01(\tR\fwifiPassword\x12\x12\n" +
-	"\x04rssi\x18\a \x01(\x05R\x04rssi\"\xc1\x04\n" +
+	"\x04rssi\x18\a \x01(\x05R\x04rssi\"\xa1\x05\n" +
 	"\fCameraStatus\x127\n" +
 	"\tlast_seen\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\blastSeen\x12;\n" +
 	"\vlast_synced\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
@@ -3935,7 +3953,9 @@ const file_gopro_proto_rawDesc = "" +
 	"\x0fpreview_enabled\x18\v \x01(\bR\x0epreviewEnabled\x12&\n" +
 	"\x0fnew_media_count\x18\f \x01(\x05R\rnewMediaCount\x12/\n" +
 	"\x14only_on_camera_count\x18\r \x01(\x05R\x11onlyOnCameraCount\x12/\n" +
-	"\x14only_on_camera_bytes\x18\x0e \x01(\x03R\x11onlyOnCameraBytes\"\xe8\x02\n" +
+	"\x14only_on_camera_bytes\x18\x0e \x01(\x03R\x11onlyOnCameraBytes\x12'\n" +
+	"\x0fpairing_refused\x18\x0f \x01(\bR\x0epairingRefused\x125\n" +
+	"\bready_at\x18\x10 \x01(\v2\x1a.google.protobuf.TimestampR\areadyAt\"\xe8\x02\n" +
 	"\x0eCameraMetadata\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12)\n" +
 	"\x10firmware_version\x18\x02 \x01(\tR\x0ffirmwareVersion\x12\x14\n" +
@@ -4312,51 +4332,52 @@ var file_gopro_proto_goTypes = []any{
 var file_gopro_proto_depIdxs = []int32{
 	63, // 0: dropz.CameraStatus.last_seen:type_name -> google.protobuf.Timestamp
 	63, // 1: dropz.CameraStatus.last_synced:type_name -> google.protobuf.Timestamp
-	3,  // 2: dropz.CameraWithState.camera:type_name -> dropz.Camera
-	4,  // 3: dropz.CameraWithState.status:type_name -> dropz.CameraStatus
-	5,  // 4: dropz.CameraWithState.metadata:type_name -> dropz.CameraMetadata
-	6,  // 5: dropz.DiscoveredCamera.camera_state:type_name -> dropz.CameraWithState
-	6,  // 6: dropz.ManagedCamera.camera_state:type_name -> dropz.CameraWithState
-	0,  // 7: dropz.SyncFile.state:type_name -> dropz.SyncFileState
-	1,  // 8: dropz.SyncPhaseTiming.phase:type_name -> dropz.SyncPhase
-	63, // 9: dropz.SyncPhaseTiming.started_at:type_name -> google.protobuf.Timestamp
-	63, // 10: dropz.SyncPhaseTiming.finished_at:type_name -> google.protobuf.Timestamp
-	63, // 11: dropz.SyncQueueEntry.queued_at:type_name -> google.protobuf.Timestamp
-	63, // 12: dropz.SyncQueueEntry.started_at:type_name -> google.protobuf.Timestamp
-	1,  // 13: dropz.SyncQueueEntry.phase:type_name -> dropz.SyncPhase
-	10, // 14: dropz.SyncQueueEntry.phases:type_name -> dropz.SyncPhaseTiming
-	9,  // 15: dropz.SyncQueueEntry.files:type_name -> dropz.SyncFile
-	63, // 16: dropz.SyncSession.started_at:type_name -> google.protobuf.Timestamp
-	63, // 17: dropz.SyncSession.finished_at:type_name -> google.protobuf.Timestamp
-	2,  // 18: dropz.SyncSession.outcome:type_name -> dropz.SyncOutcome
-	9,  // 19: dropz.SyncSession.files:type_name -> dropz.SyncFile
-	10, // 20: dropz.SyncSession.phases:type_name -> dropz.SyncPhaseTiming
-	12, // 21: dropz.GetSyncHistoryResponse.sessions:type_name -> dropz.SyncSession
-	6,  // 22: dropz.SetCameraAliasResponse.camera:type_name -> dropz.CameraWithState
-	63, // 23: dropz.Group.created_at:type_name -> google.protobuf.Timestamp
-	63, // 24: dropz.Group.updated_at:type_name -> google.protobuf.Timestamp
-	7,  // 25: dropz.GetDiscoveredCamerasResponse.cameras:type_name -> dropz.DiscoveredCamera
-	8,  // 26: dropz.GetManagedCamerasResponse.cameras:type_name -> dropz.ManagedCamera
-	11, // 27: dropz.GetSyncQueueResponse.queue:type_name -> dropz.SyncQueueEntry
-	8,  // 28: dropz.ManageCameraResponse.camera:type_name -> dropz.ManagedCamera
-	8,  // 29: dropz.PairCameraResponse.camera:type_name -> dropz.ManagedCamera
-	11, // 30: dropz.ForceSyncResponse.queue_entry:type_name -> dropz.SyncQueueEntry
-	17, // 31: dropz.GetGroupsResponse.groups:type_name -> dropz.Group
-	43, // 32: dropz.CameraSetting.options:type_name -> dropz.SettingOption
-	46, // 33: dropz.CameraSettingsResult.results:type_name -> dropz.SettingApplyResult
-	44, // 34: dropz.GetCameraSettingsResponse.settings:type_name -> dropz.CameraSetting
-	63, // 35: dropz.GetCameraSettingsResponse.updated_at:type_name -> google.protobuf.Timestamp
-	45, // 36: dropz.ApplyCameraSettingsRequest.changes:type_name -> dropz.SettingChange
-	47, // 37: dropz.ApplyCameraSettingsResponse.cameras:type_name -> dropz.CameraSettingsResult
-	63, // 38: dropz.CameraMediaItem.created_at:type_name -> google.protobuf.Timestamp
-	52, // 39: dropz.GetCameraMediaResponse.items:type_name -> dropz.CameraMediaItem
-	63, // 40: dropz.GetCameraMediaResponse.updated_at:type_name -> google.protobuf.Timestamp
-	11, // 41: dropz.RequestMediaDownloadResponse.entry:type_name -> dropz.SyncQueueEntry
-	42, // [42:42] is the sub-list for method output_type
-	42, // [42:42] is the sub-list for method input_type
-	42, // [42:42] is the sub-list for extension type_name
-	42, // [42:42] is the sub-list for extension extendee
-	0,  // [0:42] is the sub-list for field type_name
+	63, // 2: dropz.CameraStatus.ready_at:type_name -> google.protobuf.Timestamp
+	3,  // 3: dropz.CameraWithState.camera:type_name -> dropz.Camera
+	4,  // 4: dropz.CameraWithState.status:type_name -> dropz.CameraStatus
+	5,  // 5: dropz.CameraWithState.metadata:type_name -> dropz.CameraMetadata
+	6,  // 6: dropz.DiscoveredCamera.camera_state:type_name -> dropz.CameraWithState
+	6,  // 7: dropz.ManagedCamera.camera_state:type_name -> dropz.CameraWithState
+	0,  // 8: dropz.SyncFile.state:type_name -> dropz.SyncFileState
+	1,  // 9: dropz.SyncPhaseTiming.phase:type_name -> dropz.SyncPhase
+	63, // 10: dropz.SyncPhaseTiming.started_at:type_name -> google.protobuf.Timestamp
+	63, // 11: dropz.SyncPhaseTiming.finished_at:type_name -> google.protobuf.Timestamp
+	63, // 12: dropz.SyncQueueEntry.queued_at:type_name -> google.protobuf.Timestamp
+	63, // 13: dropz.SyncQueueEntry.started_at:type_name -> google.protobuf.Timestamp
+	1,  // 14: dropz.SyncQueueEntry.phase:type_name -> dropz.SyncPhase
+	10, // 15: dropz.SyncQueueEntry.phases:type_name -> dropz.SyncPhaseTiming
+	9,  // 16: dropz.SyncQueueEntry.files:type_name -> dropz.SyncFile
+	63, // 17: dropz.SyncSession.started_at:type_name -> google.protobuf.Timestamp
+	63, // 18: dropz.SyncSession.finished_at:type_name -> google.protobuf.Timestamp
+	2,  // 19: dropz.SyncSession.outcome:type_name -> dropz.SyncOutcome
+	9,  // 20: dropz.SyncSession.files:type_name -> dropz.SyncFile
+	10, // 21: dropz.SyncSession.phases:type_name -> dropz.SyncPhaseTiming
+	12, // 22: dropz.GetSyncHistoryResponse.sessions:type_name -> dropz.SyncSession
+	6,  // 23: dropz.SetCameraAliasResponse.camera:type_name -> dropz.CameraWithState
+	63, // 24: dropz.Group.created_at:type_name -> google.protobuf.Timestamp
+	63, // 25: dropz.Group.updated_at:type_name -> google.protobuf.Timestamp
+	7,  // 26: dropz.GetDiscoveredCamerasResponse.cameras:type_name -> dropz.DiscoveredCamera
+	8,  // 27: dropz.GetManagedCamerasResponse.cameras:type_name -> dropz.ManagedCamera
+	11, // 28: dropz.GetSyncQueueResponse.queue:type_name -> dropz.SyncQueueEntry
+	8,  // 29: dropz.ManageCameraResponse.camera:type_name -> dropz.ManagedCamera
+	8,  // 30: dropz.PairCameraResponse.camera:type_name -> dropz.ManagedCamera
+	11, // 31: dropz.ForceSyncResponse.queue_entry:type_name -> dropz.SyncQueueEntry
+	17, // 32: dropz.GetGroupsResponse.groups:type_name -> dropz.Group
+	43, // 33: dropz.CameraSetting.options:type_name -> dropz.SettingOption
+	46, // 34: dropz.CameraSettingsResult.results:type_name -> dropz.SettingApplyResult
+	44, // 35: dropz.GetCameraSettingsResponse.settings:type_name -> dropz.CameraSetting
+	63, // 36: dropz.GetCameraSettingsResponse.updated_at:type_name -> google.protobuf.Timestamp
+	45, // 37: dropz.ApplyCameraSettingsRequest.changes:type_name -> dropz.SettingChange
+	47, // 38: dropz.ApplyCameraSettingsResponse.cameras:type_name -> dropz.CameraSettingsResult
+	63, // 39: dropz.CameraMediaItem.created_at:type_name -> google.protobuf.Timestamp
+	52, // 40: dropz.GetCameraMediaResponse.items:type_name -> dropz.CameraMediaItem
+	63, // 41: dropz.GetCameraMediaResponse.updated_at:type_name -> google.protobuf.Timestamp
+	11, // 42: dropz.RequestMediaDownloadResponse.entry:type_name -> dropz.SyncQueueEntry
+	43, // [43:43] is the sub-list for method output_type
+	43, // [43:43] is the sub-list for method input_type
+	43, // [43:43] is the sub-list for extension type_name
+	43, // [43:43] is the sub-list for extension extendee
+	0,  // [0:43] is the sub-list for field type_name
 }
 
 func init() { file_gopro_proto_init() }
